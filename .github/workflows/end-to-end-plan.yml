@@ -1,0 +1,99 @@
+name: End-to-End plan
+
+# Whole plan in one click, from just a URL + Administrator login:
+#   create users -> all permissions -> tokens -> find objects ->
+#   Case 1: N users on N different reports   (parallel, own report each)
+#   Case 2: N users on ONE report            (objects split between users, no overlap)
+#   -> percentile verdicts per case -> one combined dashboard.
+# Needs a SELF-HOSTED Windows runner that can reach the CDM server, with Java + JMeter + Python.
+# Secret: PERF_ADMIN_PASSWORD (required), PERF_USER_PASSWORD (optional). Repo variable: JMETER_HOME.
+on:
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: "CDM server URL, e.g. https://host/AppPath"
+        required: true
+      admin_user:
+        description: "Administrator login"
+        required: true
+        default: "Administrator"
+      user_count:
+        description: "Users to create (= parallel threads)"
+        default: "10"
+      object_count:
+        description: "Objects per report (Case 1) / in total on the shared report (Case 2). 0 = all"
+        default: "100"
+      same_report_id:
+        description: "Case 2 report id (0 = report with most objects)"
+        default: "0"
+      ramp_sec:
+        description: "Seconds over which users are added"
+        default: "60"
+      hold_sec:
+        description: "Seconds to keep the load running after the ramp, per case (0 = single pass)"
+        default: "900"
+      runs_per_object:
+        description: "Times each object is checked out / checked in / refreshed (single pass only)"
+        default: "1"
+      user_prefix:
+        description: "Login prefix for the created users"
+        default: "PerfUser_"
+      cases:
+        description: "Which cases to run"
+        type: choice
+        options: [both, DifferentReports, SameReport]
+        default: both
+
+jobs:
+  end-to-end:
+    runs-on: [self-hosted, windows]
+    timeout-minutes: 600
+    env:
+      JMETER_HOME: ${{ vars.JMETER_HOME }}
+      PERF_ADMIN_PASSWORD: ${{ secrets.PERF_ADMIN_PASSWORD }}
+      PERF_USER_PASSWORD: ${{ secrets.PERF_USER_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Case 1 - users on different reports
+        if: ${{ inputs.cases != 'SameReport' }}
+        shell: powershell
+        run: |
+          ./perf-flow/Run-PerfFlow.ps1 -Server "${{ inputs.server_url }}" -AdminUser "${{ inputs.admin_user }}" `
+            -Mode DifferentReports -UserCount ${{ inputs.user_count }} -ObjectCount ${{ inputs.object_count }} `
+            -RunsPerObject ${{ inputs.runs_per_object }} -RampSec ${{ inputs.ramp_sec }} -HoldSec ${{ inputs.hold_sec }} `
+            -UserPrefix "${{ inputs.user_prefix }}" -WorkDir "$env:RUNNER_TEMP\perf-case1"
+
+      - name: Case 2 - users on one report, different objects
+        if: ${{ always() && inputs.cases != 'DifferentReports' }}
+        shell: powershell
+        run: |
+          ./perf-flow/Run-PerfFlow.ps1 -Server "${{ inputs.server_url }}" -AdminUser "${{ inputs.admin_user }}" `
+            -Mode SameReport -ReportId ${{ inputs.same_report_id }} -UserCount ${{ inputs.user_count }} -ObjectCount ${{ inputs.object_count }} `
+            -RunsPerObject ${{ inputs.runs_per_object }} -RampSec ${{ inputs.ramp_sec }} -HoldSec ${{ inputs.hold_sec }} `
+            -UserPrefix "${{ inputs.user_prefix }}" -WorkDir "$env:RUNNER_TEMP\perf-case2"
+
+      - name: Combined dashboard and verdict
+        if: always()
+        shell: powershell
+        run: |
+          $jsons = @(Get-ChildItem "$env:RUNNER_TEMP\perf-case*\run_*\results.json" -ErrorAction SilentlyContinue | Sort-Object FullName | ForEach-Object FullName)
+          if ($jsons.Count -eq 0) { throw "No results produced - see the case steps above" }
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\e2e-out" | Out-Null
+          python ./perf-flow/scripts/make_dashboard.py "$env:RUNNER_TEMP\e2e-out\Dashboard.html" @jsons
+          $jsons | ForEach-Object { $r = Get-Content $_ -Raw | ConvertFrom-Json; "$($r.title): $(if ($r.passed) {'PASSED'} else {'FAILED'}) ($($r.failed) failed of $($r.requests))" } | Tee-Object -FilePath "$env:RUNNER_TEMP\e2e-out\verdict.txt"
+          $bad = @($jsons | Where-Object { -not (Get-Content $_ -Raw | ConvertFrom-Json).passed })
+          if ($bad.Count -gt 0) { Write-Host "::error::$($bad.Count) case(s) missed the plan's targets"; exit 1 }
+
+      - name: Upload dashboard, reports and raw results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: end-to-end-${{ github.run_number }}
+          path: |
+            ${{ runner.temp }}\e2e-out\*
+            ${{ runner.temp }}\perf-case*\run_*\Report.html
+            ${{ runner.temp }}\perf-case*\run_*\results.json
+            ${{ runner.temp }}\perf-case*\run_*\results.jtl
+            ${{ runner.temp }}\perf-case*\run_*\mapping.csv
+            ${{ runner.temp }}\perf-case*\run_*\*.log

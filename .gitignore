@@ -1,0 +1,5 @@
+perf-work/
+*.jtl
+allusers.csv
+configs.json
+*.bak

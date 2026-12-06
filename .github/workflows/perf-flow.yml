@@ -1,0 +1,79 @@
+name: CDM performance flow
+
+# Needs a SELF-HOSTED Windows runner that can reach the CDM server (labels: self-hosted, windows)
+# with Java + JMeter + Python installed. Secret required: PERF_ADMIN_PASSWORD.
+on:
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: "CDM server URL, e.g. https://host/AppPath"
+        required: true
+      admin_user:
+        description: "Administrator login"
+        required: true
+        default: "Administrator"
+      mode:
+        description: "DifferentReports = N users on N different reports; SameReport = N users share one report"
+        type: choice
+        options: [DifferentReports, SameReport]
+        default: DifferentReports
+      user_count:
+        description: "Number of users to create (= parallel threads)"
+        default: "10"
+      object_count:
+        description: "Objects per report (DifferentReports) or in total (SameReport). 0 = all"
+        default: "100"
+      report_id:
+        description: "SameReport only: report id (0 = report with most objects)"
+        default: "0"
+      runs_per_object:
+        description: "Times each object is checked out / checked in / refreshed"
+        default: "1"
+      ramp_sec:
+        description: "Seconds over which users are added (0 = all at once)"
+        default: "0"
+      hold_sec:
+        description: "Seconds to keep the load running after the ramp (0 = one pass over the objects)"
+        default: "0"
+      user_prefix:
+        description: "Login prefix for the created users"
+        default: "PerfUser_"
+
+jobs:
+  perf:
+    runs-on: [self-hosted, windows]
+    timeout-minutes: 360
+    env:
+      JMETER_HOME: ${{ vars.JMETER_HOME }}          # repo variable, e.g. C:\tools\apache-jmeter-5.6.3
+      PERF_ADMIN_PASSWORD: ${{ secrets.PERF_ADMIN_PASSWORD }}
+      PERF_USER_PASSWORD: ${{ secrets.PERF_USER_PASSWORD }}   # optional; random per run when empty
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run flow
+        shell: powershell
+        run: |
+          ./perf-flow/Run-PerfFlow.ps1 `
+            -Server "${{ inputs.server_url }}" `
+            -AdminUser "${{ inputs.admin_user }}" `
+            -Mode "${{ inputs.mode }}" `
+            -UserCount ${{ inputs.user_count }} `
+            -ObjectCount ${{ inputs.object_count }} `
+            -ReportId ${{ inputs.report_id }} `
+            -RunsPerObject ${{ inputs.runs_per_object }} `
+            -RampSec ${{ inputs.ramp_sec }} `
+            -HoldSec ${{ inputs.hold_sec }} `
+            -UserPrefix "${{ inputs.user_prefix }}" `
+            -WorkDir "$env:RUNNER_TEMP\perf-work"
+      - name: Upload report and raw results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-${{ inputs.mode }}-${{ github.run_number }}
+          path: |
+            ${{ runner.temp }}\perf-work\run_*\Report.html
+            ${{ runner.temp }}\perf-work\run_*\Dashboard.html
+            ${{ runner.temp }}\perf-work\run_*\results.json
+            ${{ runner.temp }}\perf-work\run_*\results.jtl
+            ${{ runner.temp }}\perf-work\run_*\mapping.csv
+            ${{ runner.temp }}\perf-work\run_*\*.log
+            ${{ runner.temp }}\perf-work\run_*\*.console.txt

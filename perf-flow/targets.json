@@ -1,0 +1,7 @@
+{
+  "_comment": "From CDM_Performance_Test_Plan.md. p95Ms = 95th percentile limit at 100 users. refreshFactor applies to baselines.json (single-user refresh p50, ms); without a baseline the refresh step is reported but not judged.",
+  "p95Ms": { "Checkout": 3000, "Check-in": 5000 },
+  "refreshFactor": 1.5,
+  "maxErrorPct": 1.0,
+  "maxCheckinErrorPct": 0.0
+}

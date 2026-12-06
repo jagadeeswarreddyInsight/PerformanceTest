@@ -1,0 +1,4 @@
+{
+  "_comment": "Optional single-user medians in ms (Phase 1 baseline). Example: { \"Full refresh\": 160 }. Leave empty until a baseline run exists.",
+  "Full refresh": null
+}
