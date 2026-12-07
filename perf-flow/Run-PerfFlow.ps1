@@ -31,7 +31,9 @@ if (-not $UserPassword) {
 Write-Host "::add-mask::$UserPassword"
 Write-Host "::add-mask::$AdminPassword"
 $jm = if ($JMeterHome) { Join-Path $JMeterHome "bin\jmeter.bat" } else { (Get-Command jmeter.bat -ErrorAction SilentlyContinue).Source }
-if (-not $jm -or -not (Test-Path $jm)) { throw "JMeter not found: set JMETER_HOME or put jmeter.bat on PATH" }
+if (-not $jm -or -not (Test-Path $jm)) { throw "JMeter not found (JMETER_HOME='$JMeterHome'): set the repo variable JMETER_HOME to the JMeter folder that contains bin\jmeter.bat, as seen by the runner account ($env:USERNAME)" }
+if (-not (Get-Command java -ErrorAction SilentlyContinue)) { throw "Java not found on PATH for the runner account ($env:USERNAME); JMeter needs it" }
+if (-not (Get-Command python -ErrorAction SilentlyContinue)) { throw "Python not found on PATH for the runner account ($env:USERNAME); the report needs it" }
 
 # server URL -> scheme / host[:port] / app path
 $u = [Uri](($Server -replace '/+$', '' -replace '/api$', '') -replace '^(?!https?://)', 'https://')
