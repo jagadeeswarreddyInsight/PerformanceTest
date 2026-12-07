@@ -60,6 +60,10 @@ Write-Host "== 1-3  create $UserCount users, grant all permissions, save tokens"
 if ($LASTEXITCODE -ne 0) { throw "CreateUsers failed" }
 Copy-Item "$proj\allusers.csv" "$WorkDir\allusers.csv" -Force
 
+Write-Host "== 3b  check the users can see the report objects (waits if the server is still applying permissions)"
+& "$here\scripts\Verify-Users.ps1" -SummaryFile "$run\visibility.csv"
+if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne $null) { throw "user visibility check failed" }
+
 $common = @("-Jserver=$hostPort", "-JbasePath=$basePath", "-Jprotocol=$($u.Scheme)", "-JfolderPath=$WorkDir")
 function Invoke-JMeter($jmx, $extra, $log) {
   & $jm -n -t $jmx @common @extra -j "$log.log" | Out-File "$log.console.txt"

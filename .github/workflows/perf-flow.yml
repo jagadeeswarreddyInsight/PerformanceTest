@@ -75,5 +75,6 @@ jobs:
             ${{ runner.temp }}\perf-work\run_*\results.json
             ${{ runner.temp }}\perf-work\run_*\results.jtl
             ${{ runner.temp }}\perf-work\run_*\mapping.csv
+            ${{ runner.temp }}\perf-work\run_*\visibility.csv
             ${{ runner.temp }}\perf-work\run_*\*.log
             ${{ runner.temp }}\perf-work\run_*\*.console.txt

@@ -96,4 +96,5 @@ jobs:
             ${{ runner.temp }}\perf-case*\run_*\results.json
             ${{ runner.temp }}\perf-case*\run_*\results.jtl
             ${{ runner.temp }}\perf-case*\run_*\mapping.csv
+            ${{ runner.temp }}\perf-case*\run_*\visibility.csv
             ${{ runner.temp }}\perf-case*\run_*\*.log

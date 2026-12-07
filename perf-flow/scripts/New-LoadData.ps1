@@ -20,6 +20,7 @@ foreach ($f in Get-ChildItem $FolderPath -Filter "report_*.csv" | Where-Object {
 }
 if ($reports.Count -eq 0) { throw "Prep found no Word/Excel report objects - nothing to test" }
 $ranked = @($reports.GetEnumerator() | Sort-Object { $_.Value.Count } -Descending)
+Write-Host "Prep found Word/Excel objects in $($reports.Count) reports; biggest: $((($ranked | Select-Object -First 5) | ForEach-Object { "report $($_.Key)=$($_.Value.Count)" }) -join ', ')"
 
 $plan = @{}   # thread -> @{ReportId; Objects}
 if ($Mode -eq "DifferentReports") {
