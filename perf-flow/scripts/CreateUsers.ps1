@@ -117,8 +117,13 @@ foreach ($wf in (Invoke-Cdm $admin GET "/api/TemplateWorkflow/GetAllTemplateWork
   $res = Invoke-Cdm $admin POST "/api/TemplateWorkflow/UpdateTemplateWorkflow" $req
   Write-Host "workflow $($wf.Name): users assigned to $($states.Count) states, refresh errors: $(@($res.RefreshErrors).Count)"
   if ($wf.IsDefault) {
-    foreach ($rid in $reportIds) { Invoke-Cdm $admin POST "/api/CdmReport/AssignTemplateWorkflowToReport?workflowTemplateId=$($wf.Id)&reportId=$rid" $null | Out-Null }
-    Write-Host "workflow $($wf.Name) applied to $($reportIds.Count) reports"
+    $applied = 0
+    foreach ($rid in $reportIds) {
+      # the Administrator may not be allowed to change the workflow of some reports: warn, do not stop (Verify-Users checks what the users can see)
+      try { Invoke-Cdm $admin POST "/api/CdmReport/AssignTemplateWorkflowToReport?workflowTemplateId=$($wf.Id)&reportId=$rid" $null | Out-Null; $applied++ }
+      catch { Write-Warning "workflow $($wf.Name) not applied to report ${rid}: $(($_.Exception.Message -replace '\s+', ' ').Substring(0, [Math]::Min(160, $_.Exception.Message.Length)))" }
+    }
+    Write-Host "workflow $($wf.Name) applied to $applied of $($reportIds.Count) reports"
   }
 }
 [IO.File]::WriteAllLines($OutFile, $rows, (New-Object Text.UTF8Encoding($false)))
