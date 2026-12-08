@@ -45,7 +45,7 @@ New-Item -ItemType Directory -Force $WorkDir | Out-Null
 $WorkDir = (Resolve-Path $WorkDir).Path
 $proj = Join-Path $WorkDir "project"
 Get-ChildItem $WorkDir -Filter "report_*.csv" | Remove-Item -Force
-foreach ($p in "report_object_data.csv", "allusers.csv", "project", "data") { Remove-Item (Join-Path $WorkDir $p) -Recurse -Force -ErrorAction SilentlyContinue }
+foreach ($p in "report_object_data.csv", "allusers.csv", "selected.csv", "objects.csv", "project", "data") { Remove-Item (Join-Path $WorkDir $p) -Recurse -Force -ErrorAction SilentlyContinue }
 New-Item -ItemType Directory $proj | Out-Null
 Copy-Item "$here\scripts\CreateUsers.ps1", "$here\scripts\execute.bat" $proj
 $run = Join-Path $WorkDir ("run_" + (Get-Date -Format yyyyMMdd_HHmmss)); New-Item -ItemType Directory $run | Out-Null
@@ -74,26 +74,29 @@ function Invoke-JMeter($jmx, $extra, $log) {
   if ($LASTEXITCODE -ne 0) { throw "JMeter failed ($jmx), see $log.console.txt" }
 }
 try {
-  Invoke-Stage "1-3 Create $UserCount users, grant all permissions, save tokens" {
+  Invoke-Stage "1 Pick the biggest reports and list their objects ($Mode)" {
+    & "$here\scripts\Select-Reports.ps1" -OutDir $WorkDir -Mode $Mode -UserCount $UserCount -ReportId $ReportId -ObjectCount $ObjectCount
+    $env:PERF_REPORT_IDS = (@(Import-Csv "$WorkDir\selected.csv").ReportId) -join ","
+    $env:PERF_PER_USER_REPORT = $(if ($Mode -eq "DifferentReports") { "1" } else { "0" })
+    Copy-Item "$WorkDir\selected.csv" "$run\selected.csv" -Force
+  }
+  Invoke-Stage "2-3 Create $UserCount users, give permissions on their report only, save tokens" {
     & powershell -NoProfile -ExecutionPolicy Bypass -File "$proj\CreateUsers.ps1"
     if ($LASTEXITCODE -ne 0) { throw "CreateUsers failed (exit $LASTEXITCODE) - see the log above for the server's answer" }
     Copy-Item "$proj\allusers.csv" "$WorkDir\allusers.csv" -Force
   }
-  Invoke-Stage "3b Check the users can see the report objects" {
+  Invoke-Stage "3b Check the users can see their report objects" {
     & "$here\scripts\Verify-Users.ps1" -SummaryFile "$run\visibility.csv"
   }
-  Invoke-Stage "4 Find the report objects" {
-    Invoke-JMeter "$here\plans\prep.jmx" @("-JtestTitle=prep", "-l", "$run\prep.jtl") "$run\prep"
-  }
-  Invoke-Stage "5 Split objects between users ($Mode)" {
+  Invoke-Stage "4 Split objects between users ($Mode)" {
     & "$here\scripts\New-LoadData.ps1" -FolderPath $WorkDir -Mode $Mode -UserCount $UserCount -ReportId $ReportId -ObjectCount $ObjectCount
   }
-  Invoke-Stage "6 Run the test: $UserCount users in parallel" {
+  Invoke-Stage "5 Run the test: $UserCount users in parallel" {
     $timed = @()
     if ($HoldSec -gt 0) { $timed = @("-Jscheduler=true", "-JdurationSec=$($RampSec + $HoldSec)", "-Jrecycle=true", "-JstopThread=false") }
     Invoke-JMeter "$here\plans\load.jmx" (@("-Jthreads=$UserCount", "-JrampSec=$RampSec", "-JrunsPerObject=$RunsPerObject", "-JtestTitle=$Mode") + $timed + @("-l", "$run\results.jtl")) "$run\load"
   }
-  Invoke-Stage "7 Build report" {
+  Invoke-Stage "6 Build report" {
     python "$here\scripts\make_report.py" "$run\results.jtl" "$WorkDir\data" "$run" $Mode $RunsPerObject --ramp $RampSec --hold $HoldSec --label "$Mode"
     if ($LASTEXITCODE -ne 0) { throw "report generation failed" }
     Copy-Item "$WorkDir\data\mapping.csv" "$run\mapping.csv"

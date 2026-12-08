@@ -12,24 +12,16 @@ $ErrorActionPreference = "Stop"
 $users = @(Import-Csv (Join-Path $FolderPath "allusers.csv"))
 if ($users.Count -lt $UserCount) { throw "allusers.csv has $($users.Count) users, need $UserCount" }
 
+# Select-Reports.ps1 already picked the reports (selected.csv, biggest first) and their objects (objects.csv)
 $reports = @{}
-foreach ($f in Get-ChildItem $FolderPath -Filter "report_*.csv") {
-  if ($f.Name -notmatch '^report_(\d+)\.csv$') { continue }
-  $id = [int]$Matches[1]   # matched here, per file (a -match inside the pipeline filter would leave only the last file's id)
-  $ids = @(Get-Content $f.FullName | Select-Object -Skip 1 | Where-Object { $_ } | ForEach-Object { ($_ -split ',', 4)[3].Trim() } | Select-Object -Unique)
-  if ($ids.Count -gt 0) { $reports[$id] = $ids }
-}
-if ($reports.Count -eq 0) { throw "Prep found no Word/Excel report objects - nothing to test" }
-$ranked = @($reports.GetEnumerator() | Sort-Object { $_.Value.Count } -Descending)
-Write-Host "Prep found Word/Excel objects in $($reports.Count) reports; biggest: $((($ranked | Select-Object -First 5) | ForEach-Object { "report $($_.Key)=$($_.Value.Count)" }) -join ', ')"
+foreach ($g in (Import-Csv (Join-Path $FolderPath "objects.csv") | Group-Object ReportId)) { $reports[[int]$g.Name] = @($g.Group.ObjectId) }
+$ranked = @(Import-Csv (Join-Path $FolderPath "selected.csv") | ForEach-Object { [pscustomobject]@{ Key = [int]$_.ReportId; Value = $reports[[int]$_.ReportId] } })
+if ($ranked.Count -eq 0) { throw "No report objects selected - nothing to test" }
+Write-Host "Selected reports: $(($ranked | ForEach-Object { "report $($_.Key)=$($_.Value.Count)" }) -join ', ')"
 
 $plan = @{}   # thread -> @{ReportId; Objects}
 if ($Mode -eq "DifferentReports") {
-  $pool = if ($ObjectCount -gt 0) { @($ranked | Where-Object { $_.Value.Count -ge $ObjectCount }) } else { $ranked }
-  if ($pool.Count -lt $UserCount) {
-    Write-Warning "Only $($pool.Count) reports have >= $ObjectCount objects; using the $UserCount biggest reports instead"
-    $pool = $ranked
-  }
+  $pool = $ranked   # user k gets the k-th selected report, the same order CreateUsers granted them
   if ($pool.Count -lt $UserCount) { throw "Need $UserCount different reports with objects, server has $($pool.Count)" }
   foreach ($k in 1..$UserCount) {
     $r = $pool[$k - 1]; $objs = if ($ObjectCount -gt 0) { @($r.Value | Select-Object -First $ObjectCount) } else { @($r.Value) }

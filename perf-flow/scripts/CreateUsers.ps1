@@ -53,8 +53,13 @@ if ($TokensOnly) {
 $admin = Get-Tokens $AdminUser $AdminPass
 $codes = (Invoke-Cdm $admin POST "/api/SecurityManagement/GetApplicationPermissionsFiltered" @{}) | ForEach-Object PermissionCode | Sort-Object -Unique
 $existing = Invoke-Cdm $admin GET "/api/SecurityManagement/GetAllUsers" $null
-$reportIds = @((Invoke-Cdm $admin GET "/api/CdmReport/GetReports" $null) | ForEach-Object Id)
+# PERF_REPORT_IDS (from Select-Reports.ps1, comma separated) limits permissions + workflow to the reports under test.
+# PERF_PER_USER_REPORT=1: user k only gets the k-th report (N users x 1 report); otherwise every user gets all of them.
+$reportIds = if ($env:PERF_REPORT_IDS) { @($env:PERF_REPORT_IDS -split ',' | Where-Object { $_ } | ForEach-Object { [int]$_ }) } else { @((Invoke-Cdm $admin GET "/api/CdmReport/GetReports" $null) | ForEach-Object Id) }
 if ($reportIds.Count -eq 0) { throw "Server has no reports (GetReports returned none) - nothing to test" }
+$perUser = ($env:PERF_PER_USER_REPORT -eq "1")
+if ($perUser -and $reportIds.Count -lt $Count) { throw "PERF_PER_USER_REPORT needs $Count reports, got $($reportIds.Count)" }
+Write-Host "Granting report permissions on $($reportIds.Count) report(s): $($reportIds -join ',') ($(if ($perUser) { 'each user gets one' } else { 'every user gets all' }))"
 $reportCodes = (Invoke-Cdm $admin POST "/api/SecurityManagement/GetReportPermissionsFiltered" @{}) | ForEach-Object PermissionCode | Sort-Object -Unique
 $workflowFilterCodes = "ViewObjectsByWorkflowState", "ViewObjectsByWorkflow"
 
@@ -81,7 +86,8 @@ foreach ($i in 1..$Count) {
   Invoke-Cdm $admin POST "/api/SecurityManagement/SetUserMustChangePassword?userId=$id&mustChangePassword=false" $null | Out-Null
   $perms = @($codes | ForEach-Object { [ordered]@{ UserId = $id; GroupId = $null; PermissionCode = $_; AssignmentType = "Allowed" } })
   Invoke-Cdm $admin POST "/api/SecurityManagement/SaveApplicationPermissions" $perms | Out-Null
-  $rp = @(foreach ($rid in $reportIds) { foreach ($c in $reportCodes) { [ordered]@{ ReportId = $rid; UserId = $id; GroupId = $null; PermissionCode = $c; AssignmentType = $(if ($c -in $workflowFilterCodes) { "Unassigned" } else { "Allowed" }) } } })
+  $mine = if ($perUser) { @($reportIds[$i - 1]) } else { $reportIds }
+  $rp = @(foreach ($rid in $mine) { foreach ($c in $reportCodes) { [ordered]@{ ReportId = $rid; UserId = $id; GroupId = $null; PermissionCode = $c; AssignmentType = $(if ($c -in $workflowFilterCodes) { "Unassigned" } else { "Allowed" }) } } })
   Invoke-Cdm $admin POST "/api/SecurityManagement/SaveReportPermissions" $rp | Out-Null
   $t = Get-Tokens $login $UserPass
   $rows.Add("$login,$($t.Token),$($t.Authorization)")
