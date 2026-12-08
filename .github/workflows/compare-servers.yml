@@ -2,6 +2,7 @@ name: Compare servers
 
 # Runs the same performance flow on several CDM servers (e.g. different versions), one after another,
 # then builds ONE comparison page that shows where performance went down.
+# Server 1 picks the biggest reports; every other server MUST have the same reports (id, name, objects) or the run fails before any test.
 # List the servers oldest -> newest: the first one is the baseline. Same Administrator login for all.
 # Needs a SELF-HOSTED Windows runner that can reach every server. Secret required: PERF_ADMIN_PASSWORD.
 on:
@@ -57,6 +58,42 @@ jobs:
       USER_PREFIX: ${{ inputs.user_prefix }}
     steps:
       - uses: actions/checkout@v4
+      - name: Pick the reports on server 1 and check every other server has the same ones
+        shell: powershell
+        run: |
+          $urls = @($env:SERVER_URLS -split '[,;\s]+' | Where-Object { $_ })
+          if ($urls.Count -eq 0) { throw "server_urls is empty" }
+          $root = Join-Path $env:RUNNER_TEMP "perf-compare"
+          Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force "$root\out" | Out-Null
+          $ref = Join-Path $root "ref"
+          $env:PERF_ADMIN_USER = $env:ADMIN_USER
+          $problems = @(); $i = 0
+          foreach ($url in $urls) {
+            $i++
+            $u = [Uri](($url -replace '/+$', '' -replace '/api$', '') -replace '^(?!https?://)', 'https://')
+            $hp = if ($u.IsDefaultPort) { $u.Host } else { "$($u.Host):$($u.Port)" }
+            $env:PERF_SERVER = "$($u.Scheme)://$hp$($u.AbsolutePath.TrimEnd('/'))"
+            Write-Host "::group::Server ${i}: $url"
+            try {
+              if ($i -eq 1) {
+                # server 1 decides which reports are used on every server
+                ./perf-flow/scripts/Select-Reports.ps1 -OutDir $ref -Mode $env:MODE -UserCount ([int]$env:USER_COUNT) -ObjectCount ([int]$env:OBJECT_COUNT)
+              } else {
+                ./perf-flow/scripts/Select-Reports.ps1 -OutDir "$root\chk$i" -Mode $env:MODE -UserCount ([int]$env:USER_COUNT) -ObjectCount ([int]$env:OBJECT_COUNT) -ReferenceDir $ref
+              }
+            } catch {
+              $problems += "Server ${i} ($url): $($_.Exception.Message)"
+              Write-Host "##[error]Server ${i}: $($_.Exception.Message)"
+            }
+            Write-Host "::endgroup::"
+            if ($i -eq 1 -and $problems.Count -gt 0) { break }
+          }
+          if ($problems.Count -gt 0) {
+            ("### The servers do not have the same reports - nothing was tested`n`n" + (($problems | ForEach-Object { "- $_" }) -join "`n")) | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            throw "Servers do not have the same reports: $($problems -join ' | ')"
+          }
+          Copy-Item "$ref\selected.csv" "$root\out\selected_reports.csv" -Force
       - name: Run the flow on every server
         shell: powershell
         run: |
@@ -64,7 +101,7 @@ jobs:
           if ($urls.Count -eq 0) { throw "server_urls is empty" }
           $root = Join-Path $env:RUNNER_TEMP "perf-compare"
           $out = Join-Path $root "out"
-          Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue
+          $ref = Join-Path $root "ref"
           New-Item -ItemType Directory -Force $out | Out-Null
           $manifest = @(); $failed = 0; $i = 0
           foreach ($url in $urls) {
@@ -76,7 +113,7 @@ jobs:
             & powershell -NoProfile -ExecutionPolicy Bypass -File ./perf-flow/Run-PerfFlow.ps1 `
               -Server $url -AdminUser $env:ADMIN_USER -Mode $env:MODE -UserCount ([int]$env:USER_COUNT) `
               -ObjectCount ([int]$env:OBJECT_COUNT) -RampSec ([int]$env:RAMP_SEC) -HoldSec ([int]$env:HOLD_SEC) `
-              -UserPrefix $env:USER_PREFIX -WorkDir $wd
+              -UserPrefix $env:USER_PREFIX -ReferenceDir $ref -WorkDir $wd
             $code = $LASTEXITCODE
             Write-Host "::endgroup::"
             $run = Get-ChildItem $wd -Directory -Filter "run_*" -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1

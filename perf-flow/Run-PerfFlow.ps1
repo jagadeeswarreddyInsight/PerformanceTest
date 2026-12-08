@@ -17,6 +17,7 @@ param(
   [int]$RunsPerObject = 1,
   [int]$RampSec = 0,                 # time over which users are added (0 = all at once)
   [int]$HoldSec = 0,                 # >0: keep looping over the objects for this long after the ramp (time-based run)
+  [string]$ReferenceDir = "",        # compare-servers: folder with the baseline's selected.csv + objects.csv; reuse those reports (fail if missing)
   [string]$UserPrefix = "PerfUser_",
   [string]$UserPassword = $env:PERF_USER_PASSWORD,   # empty = random password for this run
   [string]$WorkDir = (Join-Path $PWD "perf-work"),
@@ -75,7 +76,7 @@ function Invoke-JMeter($jmx, $extra, $log) {
 }
 try {
   Invoke-Stage "1 Pick the biggest reports and list their objects ($Mode)" {
-    & "$here\scripts\Select-Reports.ps1" -OutDir $WorkDir -Mode $Mode -UserCount $UserCount -ReportId $ReportId -ObjectCount $ObjectCount
+    & "$here\scripts\Select-Reports.ps1" -OutDir $WorkDir -Mode $Mode -UserCount $UserCount -ReportId $ReportId -ObjectCount $ObjectCount -ReferenceDir $ReferenceDir
     $env:PERF_REPORT_IDS = (@(Import-Csv "$WorkDir\selected.csv").ReportId) -join ","
     $env:PERF_PER_USER_REPORT = $(if ($Mode -eq "DifferentReports") { "1" } else { "0" })
     Copy-Item "$WorkDir\selected.csv" "$run\selected.csv" -Force

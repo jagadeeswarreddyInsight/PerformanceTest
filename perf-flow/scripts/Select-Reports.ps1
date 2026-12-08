@@ -9,7 +9,8 @@ param(
   [Parameter(Mandatory)][ValidateSet("DifferentReports","SameReport")][string]$Mode,
   [Parameter(Mandatory)][int]$UserCount,
   [int]$ReportId = 0,       # SameReport only; 0 = the biggest report
-  [int]$ObjectCount = 100   # objects per report (DifferentReports) / in total (SameReport); 0 = all
+  [int]$ObjectCount = 100,  # objects per report (DifferentReports) / in total (SameReport); 0 = all
+  [string]$ReferenceDir = ""  # folder with selected.csv + objects.csv from the baseline server: reuse those reports, fail if this server lacks them
 )
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -26,8 +27,34 @@ function Load-Objects($id) {
   @(Get-Objects $o.ReportObjectExplorerItems | Select-Object -Unique)
 }
 
-$all = @((Invoke-RestMethod -Uri "$Base/api/CdmReport/GetReports" -Headers $h).Id)
+$reports = Invoke-RestMethod -Uri "$Base/api/CdmReport/GetReports" -Headers $h   # Windows PowerShell 5.1 returns the JSON array as ONE object: do not wrap in @()
+$all = @($reports.Id)
 if ($all.Count -eq 0) { throw "Server has no reports (GetReports returned none) - nothing to test" }
+$names = @{}; foreach ($r in @($reports)) { $names[[int]$r.Id] = [string]$r.Name }
+
+# Reference mode (comparing servers): the baseline's reports MUST exist here, same id, name and objects - otherwise fail.
+if ($ReferenceDir) {
+  $ref = @(Import-Csv (Join-Path $ReferenceDir "selected.csv"))
+  $refObj = @(Import-Csv (Join-Path $ReferenceDir "objects.csv"))
+  Write-Host "Checking that this server has the same $($ref.Count) report(s) as the baseline..."
+  $problems = @()
+  foreach ($r in $ref) {
+    $id = [int]$r.ReportId
+    if (-not $names.ContainsKey($id)) { $problems += "report $id ('$($r.Name)') does not exist on this server"; continue }
+    if ($names[$id] -ne $r.Name) { $problems += "report $id has a different name (baseline '$($r.Name)', here '$($names[$id])')"; continue }
+    try { $mine = Load-Objects $id } catch { $problems += "report ${id}: cannot be loaded ($($_.Exception.Message))"; continue }
+    $want = @($refObj | Where-Object { [int]$_.ReportId -eq $id } | ForEach-Object { $_.ObjectId })
+    $total = if ($r.TotalObjects) { [int]$r.TotalObjects } else { $want.Count }
+    if ($mine.Count -ne $total) { $problems += "report $id ('$($r.Name)') has $($mine.Count) Word/Excel objects, baseline has $total"; continue }
+    $diff = @(for ($k = 0; $k -lt $want.Count; $k++) { if ($mine[$k] -ne $want[$k]) { $k } })
+    if ($diff.Count -gt 0) { $problems += "report $id ('$($r.Name)'): $($diff.Count) of the first $($want.Count) object ids differ from the baseline" }
+  }
+  if ($problems.Count -gt 0) { throw "This server does not have the same reports as the baseline: $($problems -join '; ')" }
+  New-Item -ItemType Directory -Force $OutDir | Out-Null
+  Copy-Item (Join-Path $ReferenceDir "selected.csv"), (Join-Path $ReferenceDir "objects.csv") $OutDir -Force
+  Write-Host "Same reports as the baseline: $(($ref | ForEach-Object { "report $($_.ReportId)=$($_.Objects)" }) -join ', ')"
+  return
+}
 $ids = if ($Mode -eq "SameReport" -and $ReportId -gt 0) { @($ReportId) } else { $all }
 Write-Host "Surveying $($ids.Count) of $($all.Count) reports as $($env:PERF_ADMIN_USER)..."
 $found = @{}
@@ -58,7 +85,7 @@ New-Item -ItemType Directory -Force $OutDir | Out-Null
 $sel = @(); $obj = @()
 foreach ($c in $chosen) {
   $objs = if ($ObjectCount -gt 0) { @($c.Value | Select-Object -First $ObjectCount) } else { @($c.Value) }
-  $sel += [pscustomobject]@{ ReportId = $c.Key; Objects = $objs.Count }
+  $sel += [pscustomobject]@{ ReportId = $c.Key; Name = $names[[int]$c.Key]; Objects = $objs.Count; TotalObjects = $c.Value.Count }
   $obj += $objs | ForEach-Object { [pscustomobject]@{ ReportId = $c.Key; ObjectId = $_ } }
 }
 $sel | Export-Csv (Join-Path $OutDir "selected.csv") -NoTypeInformation
