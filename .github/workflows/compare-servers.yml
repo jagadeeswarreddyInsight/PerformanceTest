@@ -1,0 +1,103 @@
+name: Compare servers
+
+# Runs the same performance flow on several CDM servers (e.g. different versions), one after another,
+# then builds ONE comparison page that shows where performance went down.
+# List the servers oldest -> newest: the first one is the baseline. Same Administrator login for all.
+# Needs a SELF-HOSTED Windows runner that can reach every server. Secret required: PERF_ADMIN_PASSWORD.
+on:
+  workflow_dispatch:
+    inputs:
+      server_urls:
+        description: "Server URLs, comma separated, oldest version first. e.g. https://a/App1,https://b/App2"
+        required: true
+      admin_user:
+        description: "Administrator login (same on every server)"
+        required: true
+        default: "Administrator"
+      mode:
+        description: "DifferentReports = N users on N different reports; SameReport = N users share one report"
+        type: choice
+        options: [DifferentReports, SameReport]
+        default: DifferentReports
+      user_count:
+        description: "Number of users to create (= parallel threads)"
+        default: "10"
+      object_count:
+        description: "Objects per report (DifferentReports) or in total (SameReport). 0 = all"
+        default: "100"
+      ramp_sec:
+        description: "Seconds over which users are added (same for every server)"
+        default: "60"
+      hold_sec:
+        description: "Seconds to keep the load running after the ramp (0 = one pass over the objects)"
+        default: "0"
+      regression_pct:
+        description: "Flag a step when its 95th percentile is more than this % slower than the baseline"
+        default: "20"
+      user_prefix:
+        description: "Login prefix for the created users"
+        default: "PerfUser_"
+
+jobs:
+  compare:
+    runs-on: [self-hosted, windows]
+    timeout-minutes: 1440
+    env:
+      JMETER_HOME: ${{ vars.JMETER_HOME }}
+      PERF_ADMIN_PASSWORD: ${{ secrets.PERF_ADMIN_PASSWORD }}
+      PERF_USER_PASSWORD: ${{ secrets.PERF_USER_PASSWORD }}   # optional; random per run when empty
+      SERVER_URLS: ${{ inputs.server_urls }}
+      ADMIN_USER: ${{ inputs.admin_user }}
+      MODE: ${{ inputs.mode }}
+      USER_COUNT: ${{ inputs.user_count }}
+      OBJECT_COUNT: ${{ inputs.object_count }}
+      RAMP_SEC: ${{ inputs.ramp_sec }}
+      HOLD_SEC: ${{ inputs.hold_sec }}
+      REGRESSION_PCT: ${{ inputs.regression_pct }}
+      USER_PREFIX: ${{ inputs.user_prefix }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the flow on every server
+        shell: powershell
+        run: |
+          $urls = @($env:SERVER_URLS -split '[,;\s]+' | Where-Object { $_ })
+          if ($urls.Count -eq 0) { throw "server_urls is empty" }
+          $root = Join-Path $env:RUNNER_TEMP "perf-compare"
+          $out = Join-Path $root "out"
+          Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $manifest = @(); $failed = 0; $i = 0
+          foreach ($url in $urls) {
+            $i++
+            $u = [Uri](($url -replace '/+$', '' -replace '/api$', '') -replace '^(?!https?://)', 'https://')
+            $label = "$i. " + $u.Host + $(if ($u.AbsolutePath.Trim('/')) { "/" + ($u.AbsolutePath.Trim('/') -split '/')[-1] } else { "" })
+            Write-Host "::group::Server $i of $($urls.Count): $label"
+            $wd = Join-Path $root "s$i"
+            & powershell -NoProfile -ExecutionPolicy Bypass -File ./perf-flow/Run-PerfFlow.ps1 `
+              -Server $url -AdminUser $env:ADMIN_USER -Mode $env:MODE -UserCount ([int]$env:USER_COUNT) `
+              -ObjectCount ([int]$env:OBJECT_COUNT) -RampSec ([int]$env:RAMP_SEC) -HoldSec ([int]$env:HOLD_SEC) `
+              -UserPrefix $env:USER_PREFIX -WorkDir $wd
+            $code = $LASTEXITCODE
+            Write-Host "::endgroup::"
+            $run = Get-ChildItem $wd -Directory -Filter "run_*" -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+            $entry = [ordered]@{ label = $label; server = $url; success = ($code -eq 0); error = ""; results = ""; dashboard = "" }
+            if ($run) {
+              foreach ($f in "Dashboard.html", "Report.html", "status.json", "results.json", "visibility.csv", "mapping.csv") {
+                if (Test-Path "$($run.FullName)\$f") { Copy-Item "$($run.FullName)\$f" "$out\$($f -replace '\.', "_$i.")" -Force }
+              }
+              if (Test-Path "$out\Dashboard_$i.html") { $entry.dashboard = "Dashboard_$i.html" }
+              if (Test-Path "$out\results_$i.json") { $entry.results = "$out\results_$i.json" }
+              if (Test-Path "$out\status_$i.json") { $entry.error = [string]((Get-Content "$out\status_$i.json" -Raw | ConvertFrom-Json).error) }
+            }
+            if ($code -ne 0) { $failed++; Write-Warning "Server $label did not finish (exit $code): $($entry.error)" }
+            $manifest += [pscustomobject]$entry
+            ConvertTo-Json -InputObject @($manifest) -Depth 4 | Set-Content "$out\manifest.json" -Encoding UTF8
+          }
+          python ./perf-flow/scripts/compare_servers.py "$out\Compare.html" "$out\manifest.json" --threshold ([double]$env:REGRESSION_PCT)
+          if ($failed -gt 0) { throw "$failed of $($urls.Count) server(s) did not finish - see Compare.html for each reason" }
+      - name: Upload comparison and per-server results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compare-servers-${{ github.run_number }}
+          path: ${{ runner.temp }}\perf-compare\out\*
