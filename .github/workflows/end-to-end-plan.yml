@@ -78,8 +78,12 @@ jobs:
         shell: powershell
         run: |
           $jsons = @(Get-ChildItem "$env:RUNNER_TEMP\perf-case*\run_*\results.json" -ErrorAction SilentlyContinue | Sort-Object FullName | ForEach-Object FullName)
-          if ($jsons.Count -eq 0) { throw "No results produced - see the case steps above" }
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\e2e-out" | Out-Null
+          if ($jsons.Count -eq 0) {
+            # no load results: still publish each case's pipeline dashboard (shows which step failed and why)
+            $i = 0; Get-ChildItem "$env:RUNNER_TEMP\perf-case*\run_*\Dashboard.html" -ErrorAction SilentlyContinue | ForEach-Object { $i++; Copy-Item $_.FullName "$env:RUNNER_TEMP\e2e-out\Dashboard_case$i.html" }
+            Write-Host "::error::No load results - open Dashboard_case*.html in the artifact for the failed step"; exit 1
+          }
           python ./perf-flow/scripts/make_dashboard.py "$env:RUNNER_TEMP\e2e-out\Dashboard.html" @jsons
           $jsons | ForEach-Object { $r = Get-Content $_ -Raw | ConvertFrom-Json; "$($r.title): $(if ($r.passed) {'PASSED'} else {'FAILED'}) ($($r.failed) failed of $($r.requests))" } | Tee-Object -FilePath "$env:RUNNER_TEMP\e2e-out\verdict.txt"
           $bad = @($jsons | Where-Object { -not (Get-Content $_ -Raw | ConvertFrom-Json).passed })
@@ -94,6 +98,8 @@ jobs:
             ${{ runner.temp }}\e2e-out\*
             ${{ runner.temp }}\perf-case*\run_*\Report.html
             ${{ runner.temp }}\perf-case*\run_*\results.json
+            ${{ runner.temp }}\perf-case*\run_*\status.json
+            ${{ runner.temp }}\perf-case*\run_*\Dashboard.html
             ${{ runner.temp }}\perf-case*\run_*\results.jtl
             ${{ runner.temp }}\perf-case*\run_*\mapping.csv
             ${{ runner.temp }}\perf-case*\run_*\visibility.csv

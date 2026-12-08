@@ -55,36 +55,62 @@ $env:PERF_SERVER = "$($u.Scheme)://$hostPort$basePath"; $env:PERF_ADMIN_USER = $
 $env:PERF_USER_PASSWORD = $UserPassword; $env:PERF_USER_COUNT = $UserCount; $env:PERF_USER_PREFIX = $UserPrefix
 $env:PERF_OUT_FILE = Join-Path $proj "allusers.csv"
 
-Write-Host "== 1-3  create $UserCount users, grant all permissions, save tokens"
-& powershell -NoProfile -ExecutionPolicy Bypass -File "$proj\CreateUsers.ps1"
-if ($LASTEXITCODE -ne 0) { throw "CreateUsers failed" }
-Copy-Item "$proj\allusers.csv" "$WorkDir\allusers.csv" -Force
 
-Write-Host "== 3b  check the users can see the report objects (waits if the server is still applying permissions)"
-& "$here\scripts\Verify-Users.ps1" -SummaryFile "$run\visibility.csv"
-if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne $null) { throw "user visibility check failed" }
-
+# ---- stages: every step is recorded so a dashboard exists even when the run fails ----
+$stages = New-Object System.Collections.Generic.List[object]
+function Invoke-Stage($name, [scriptblock]$body) {
+  Write-Host "== $name"
+  $s = [ordered]@{ name = $name; status = "running"; startedAt = (Get-Date).ToString("o"); seconds = 0; message = "" }
+  $stages.Add($s); $sw = [Diagnostics.Stopwatch]::StartNew()
+  try { & $body; $s.status = "passed" }
+  catch { $s.status = "failed"; $s.message = Hide-Secrets "$($_.Exception.Message)"; throw }
+  finally { $s.seconds = [int]$sw.Elapsed.TotalSeconds }
+}
+function Hide-Secrets($t) { foreach ($x in $AdminPassword, $UserPassword) { if ($x) { $t = $t.Replace($x, "***") } }; $t }
+$failure = $null
 $common = @("-Jserver=$hostPort", "-JbasePath=$basePath", "-Jprotocol=$($u.Scheme)", "-JfolderPath=$WorkDir")
 function Invoke-JMeter($jmx, $extra, $log) {
   & $jm -n -t $jmx @common @extra -j "$log.log" | Out-File "$log.console.txt"
   if ($LASTEXITCODE -ne 0) { throw "JMeter failed ($jmx), see $log.console.txt" }
 }
-Write-Host "== 4  find the report objects"
-Invoke-JMeter "$here\plans\prep.jmx" @("-JtestTitle=prep", "-l", "$run\prep.jtl") "$run\prep"
-
-Write-Host "== 5  split objects between users ($Mode)"
-& "$here\scripts\New-LoadData.ps1" -FolderPath $WorkDir -Mode $Mode -UserCount $UserCount -ReportId $ReportId -ObjectCount $ObjectCount
-
-Write-Host "== 6  run the test: $UserCount users in parallel"
-$timed = @()
-if ($HoldSec -gt 0) { $timed = @("-Jscheduler=true", "-JdurationSec=$($RampSec + $HoldSec)", "-Jrecycle=true", "-JstopThread=false") }
-Invoke-JMeter "$here\plans\load.jmx" (@("-Jthreads=$UserCount", "-JrampSec=$RampSec", "-JrunsPerObject=$RunsPerObject", "-JtestTitle=$Mode") + $timed + @("-l", "$run\results.jtl")) "$run\load"
-
-Write-Host "== 7  report + dashboard"
-python "$here\scripts\make_report.py" "$run\results.jtl" "$WorkDir\data" "$run" $Mode $RunsPerObject --ramp $RampSec --hold $HoldSec --label "$Mode"
-if ($LASTEXITCODE -ne 0) { throw "report generation failed" }
-python "$here\scripts\make_dashboard.py" "$run\Dashboard.html" "$run\results.json"
-Copy-Item "$WorkDir\data\mapping.csv" "$run\mapping.csv"
+try {
+  Invoke-Stage "1-3 Create $UserCount users, grant all permissions, save tokens" {
+    & powershell -NoProfile -ExecutionPolicy Bypass -File "$proj\CreateUsers.ps1"
+    if ($LASTEXITCODE -ne 0) { throw "CreateUsers failed (exit $LASTEXITCODE) - see the log above for the server's answer" }
+    Copy-Item "$proj\allusers.csv" "$WorkDir\allusers.csv" -Force
+  }
+  Invoke-Stage "3b Check the users can see the report objects" {
+    & "$here\scripts\Verify-Users.ps1" -SummaryFile "$run\visibility.csv"
+  }
+  Invoke-Stage "4 Find the report objects" {
+    Invoke-JMeter "$here\plans\prep.jmx" @("-JtestTitle=prep", "-l", "$run\prep.jtl") "$run\prep"
+  }
+  Invoke-Stage "5 Split objects between users ($Mode)" {
+    & "$here\scripts\New-LoadData.ps1" -FolderPath $WorkDir -Mode $Mode -UserCount $UserCount -ReportId $ReportId -ObjectCount $ObjectCount
+  }
+  Invoke-Stage "6 Run the test: $UserCount users in parallel" {
+    $timed = @()
+    if ($HoldSec -gt 0) { $timed = @("-Jscheduler=true", "-JdurationSec=$($RampSec + $HoldSec)", "-Jrecycle=true", "-JstopThread=false") }
+    Invoke-JMeter "$here\plans\load.jmx" (@("-Jthreads=$UserCount", "-JrampSec=$RampSec", "-JrunsPerObject=$RunsPerObject", "-JtestTitle=$Mode") + $timed + @("-l", "$run\results.jtl")) "$run\load"
+  }
+  Invoke-Stage "7 Build report" {
+    python "$here\scripts\make_report.py" "$run\results.jtl" "$WorkDir\data" "$run" $Mode $RunsPerObject --ramp $RampSec --hold $HoldSec --label "$Mode"
+    if ($LASTEXITCODE -ne 0) { throw "report generation failed" }
+    Copy-Item "$WorkDir\data\mapping.csv" "$run\mapping.csv"
+  }
+}
+catch { $failure = Hide-Secrets "$($_.Exception.Message)" }
+finally {
+  # always leave a status file and a dashboard, also when a step failed
+  $status = [ordered]@{ mode = $Mode; server = "$($u.Scheme)://$hostPort$basePath"; users = $UserCount; objectCount = $ObjectCount
+                        rampSec = $RampSec; holdSec = $HoldSec; finishedAt = (Get-Date).ToString("o"); success = (-not $failure); error = $failure; stages = $stages }
+  $status | ConvertTo-Json -Depth 5 | Set-Content "$run\status.json" -Encoding UTF8
+  $dash = @("$run\Dashboard.html", "--status", "$run\status.json")
+  if (Test-Path "$run\results.json") { $dash += @("--results", "$run\results.json") }
+  if (Test-Path "$run\visibility.csv") { $dash += @("--visibility", "$run\visibility.csv") }
+  python "$here\scripts\make_dashboard.py" @dash
+  if ($env:GITHUB_ENV) { "PERF_RUN_DIR_$Mode=$run" | Out-File $env:GITHUB_ENV -Append -Encoding utf8; "PERF_RUN_DIR=$run" | Out-File $env:GITHUB_ENV -Append -Encoding utf8 }
+}
+if ($failure) { throw $failure }
 $bad = @(Import-Csv "$run\results.jtl" | Where-Object success -ne "true").Count
 Write-Host "Finished. Failed requests: $bad. Output: $run"
-if ($env:GITHUB_ENV) { "PERF_RUN_DIR_$Mode=$run" | Out-File $env:GITHUB_ENV -Append -Encoding utf8; "PERF_RUN_DIR=$run" | Out-File $env:GITHUB_ENV -Append -Encoding utf8 }

@@ -1,9 +1,39 @@
 """Single-file performance dashboard from one or more results.json files.
 Usage: make_dashboard.py <out.html> <results.json> [<results.json> ...]"""
-import html, json, sys
+import argparse, csv, html, json, os
 
-out, files = sys.argv[1], sys.argv[2:]
-runs = [json.load(open(f, encoding="utf-8")) for f in files]
+ap = argparse.ArgumentParser()
+ap.add_argument("out"); ap.add_argument("results_pos", nargs="*"); ap.add_argument("--results", action="append", default=[])
+ap.add_argument("--status", default=""); ap.add_argument("--visibility", default="")
+a = ap.parse_args()
+out = a.out
+runs = [json.load(open(f, encoding="utf-8")) for f in a.results_pos + a.results]
+status = json.load(open(a.status, encoding="utf-8-sig")) if a.status and os.path.exists(a.status) else None
+vis = list(csv.DictReader(open(a.visibility, encoding="utf-8-sig"))) if a.visibility and os.path.exists(a.visibility) else []
+
+
+def pipeline_section():
+    """Stage progress, error and what the test users could see. Present even when the run failed before any load."""
+    if not status:
+        return ""
+    ok = status.get("success")
+    col = {"passed": GOOD, "failed": BAD, "running": B}
+    rows = "".join(f"<tr><td>{E(s['name'])}</td><td style='color:{col.get(s['status'], 'inherit')};font-weight:600'>{E(s['status'].upper())}</td>"
+                   f"<td>{s['seconds']} s</td><td>{E(s.get('message') or '')}</td></tr>" for s in status.get("stages", []))
+    err = f'<div class="box" style="border-left:6px solid {BAD}"><b>Run stopped:</b> {E(status["error"])}</div>' if status.get("error") else ""
+    v = ""
+    if vis:
+        admin = sum(max(int(r["Admin"] or 0), 0) for r in vis); user = sum(max(int(r["User"] or 0), 0) for r in vis)
+        bad = [r for r in vis if int(r["Admin"] or 0) > 0 and r["Admin"] != r["User"]]
+        v = (f"<h3>What the test user can see</h3><p>Administrator sees <b>{admin}</b> Word/Excel objects in {sum(1 for r in vis if int(r['Admin'] or 0) > 0)} of {len(vis)} reports; "
+             f"the test user sees <b>{user}</b>. {len(bad)} report(s) differ.</p>")
+        if bad:
+            v += ("<details open><summary>Reports that differ</summary><div class='scroll'><table><tr><th>Report</th><th>Administrator</th><th>Test user</th></tr>"
+                  + "".join(f"<tr><td>{r['ReportId']}</td><td>{r['Admin']}</td><td>{r['User']}</td></tr>" for r in bad[:40]) + "</table></div></details>")
+    note = "" if runs else '<p class="note">No load-test results exist for this run: it stopped before the test started.</p>'
+    return (f'<section class="card"><h2>Pipeline run: {"succeeded" if ok else "FAILED"}</h2>'
+            f'<p class="note">{E(status.get("mode", ""))} &middot; {status.get("users", "")} users &middot; {E(status.get("server", ""))} &middot; finished {E(status.get("finishedAt", "")[:19])}</p>'
+            f'{err}<div class="scroll"><table><tr><th>Step</th><th>Status</th><th>Time</th><th>Message</th></tr>{rows}</table></div>{v}{note}</section>')
 E = html.escape
 sec = lambda ms: f"{ms/1000:.2f} s"
 GOOD, BAD, A, B, GRID = "#12805c", "#b42318", "#2563eb", "#d97706", "#e3e7ee"
@@ -89,7 +119,8 @@ details{{margin-top:10px}}summary{{cursor:pointer;font-weight:600}}
 @media(prefers-color-scheme:dark){{body{{background:#12161c;color:#e8ecf2}}.card{{background:#1a2029;border-color:#2b3340}}.tile,th,td{{border-color:#2b3340}}th{{background:#222a36}}.note{{color:#9aa6b8}}}}"""
 page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CDM performance dashboard</title><style>{css}</style></head><body><main>
 <h1>CDM performance dashboard</h1><p class="note">Check-out, check-in and full refresh under parallel users. Targets from the CDM Performance Test Plan.</p>
-<section class="card"><h2>Summary</h2><div class="scroll"><table><tr><th>Scenario</th><th>Result</th><th>Users</th><th>Requests</th><th>Errors</th><th>Check-out p95</th><th>Check-in p95</th><th>Refresh p95</th></tr>{cmp_rows}</table></div></section>
+{pipeline_section()}
+{('<section class="card"><h2>Summary</h2><div class="scroll"><table><tr><th>Scenario</th><th>Result</th><th>Users</th><th>Requests</th><th>Errors</th><th>Check-out p95</th><th>Check-in p95</th><th>Refresh p95</th></tr>' + cmp_rows + '</table></div></section>') if runs else ''}
 {''.join(card(r) for r in runs)}</main></body></html>"""
 open(out, "w", encoding="utf-8").write(page)
 print(out)

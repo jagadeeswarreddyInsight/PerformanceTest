@@ -73,6 +73,7 @@ jobs:
             ${{ runner.temp }}\perf-work\run_*\Report.html
             ${{ runner.temp }}\perf-work\run_*\Dashboard.html
             ${{ runner.temp }}\perf-work\run_*\results.json
+            ${{ runner.temp }}\perf-work\run_*\status.json
             ${{ runner.temp }}\perf-work\run_*\results.jtl
             ${{ runner.temp }}\perf-work\run_*\mapping.csv
             ${{ runner.temp }}\perf-work\run_*\visibility.csv
