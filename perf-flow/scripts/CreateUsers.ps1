@@ -64,7 +64,15 @@ $rows.Add("user,token,bearer")
 foreach ($i in 1..$Count) {
   $login = "$Prefix$i"
   $u = $existing | Where-Object { $_.LoginId -eq $login } | Select-Object -First 1
-  if ($u) { $id = $u.Id; $state = "existing" }
+  if ($u) {
+    $id = $u.Id; $state = "existing"
+    # the user keeps the password of the run that created it: set this run's password so the login below works
+    if (-not $TokensOnly) {
+      Invoke-Cdm $admin POST "/api/SecurityManagement/UpdateUser" ([ordered]@{
+        Id = $id; LoginId = $login; FirstName = "User"; LastName = "$i"; DisplayName = $login
+        EmailAddress = "$login@example.com"; IsActive = $true; Password = $UserPass }) | Out-Null
+    }
+  }
   else {
     $u = Invoke-Cdm $admin POST "/api/SecurityManagement/AddUser" ([ordered]@{
       LoginId = $login; FirstName = "User"; LastName = "$i"; DisplayName = $login
