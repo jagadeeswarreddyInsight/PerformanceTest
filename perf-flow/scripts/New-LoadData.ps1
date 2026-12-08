@@ -14,8 +14,8 @@ if ($users.Count -lt $UserCount) { throw "allusers.csv has $($users.Count) users
 
 # Select-Reports.ps1 already picked the reports (selected.csv, biggest first) and their objects (objects.csv)
 $reports = @{}
-foreach ($g in (Import-Csv (Join-Path $FolderPath "objects.csv") | Group-Object ReportId)) { $reports[[int]$g.Name] = @($g.Group.ObjectId) }
-$ranked = @(Import-Csv (Join-Path $FolderPath "selected.csv") | ForEach-Object { [pscustomobject]@{ Key = [int]$_.ReportId; Value = $reports[[int]$_.ReportId] } })
+foreach ($g in (Import-Csv -Encoding UTF8 (Join-Path $FolderPath "objects.csv") | Group-Object ReportId)) { $reports[[int]$g.Name] = @($g.Group.ObjectId) }
+$ranked = @(Import-Csv -Encoding UTF8 (Join-Path $FolderPath "selected.csv") | ForEach-Object { [pscustomobject]@{ Key = [int]$_.ReportId; Value = $reports[[int]$_.ReportId] } })
 if ($ranked.Count -eq 0) { throw "No report objects selected - nothing to test" }
 Write-Host "Selected reports: $(($ranked | ForEach-Object { "report $($_.Key)=$($_.Value.Count)" }) -join ', ')"
 

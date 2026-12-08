@@ -34,8 +34,8 @@ $names = @{}; foreach ($r in @($reports)) { $names[[int]$r.Id] = [string]$r.Name
 
 # Reference mode (comparing servers): the baseline's reports MUST exist here, same id, name and objects - otherwise fail.
 if ($ReferenceDir) {
-  $ref = @(Import-Csv (Join-Path $ReferenceDir "selected.csv"))
-  $refObj = @(Import-Csv (Join-Path $ReferenceDir "objects.csv"))
+  $ref = @(Import-Csv -Encoding UTF8 (Join-Path $ReferenceDir "selected.csv"))
+  $refObj = @(Import-Csv -Encoding UTF8 (Join-Path $ReferenceDir "objects.csv"))
   Write-Host "Checking that this server has the same $($ref.Count) report(s) as the baseline..."
   $problems = @()
   foreach ($r in $ref) {
@@ -88,7 +88,7 @@ foreach ($c in $chosen) {
   $sel += [pscustomobject]@{ ReportId = $c.Key; Name = $names[[int]$c.Key]; Objects = $objs.Count; TotalObjects = $c.Value.Count }
   $obj += $objs | ForEach-Object { [pscustomobject]@{ ReportId = $c.Key; ObjectId = $_ } }
 }
-$sel | Export-Csv (Join-Path $OutDir "selected.csv") -NoTypeInformation
-$obj | Export-Csv (Join-Path $OutDir "objects.csv") -NoTypeInformation
+$sel | Export-Csv (Join-Path $OutDir "selected.csv") -NoTypeInformation -Encoding UTF8
+$obj | Export-Csv (Join-Path $OutDir "objects.csv") -NoTypeInformation -Encoding UTF8
 $sel | Format-Table -AutoSize | Out-String | Write-Host
 Write-Host "Selected $($sel.Count) report(s), $(($sel | Measure-Object Objects -Sum).Sum) objects"
