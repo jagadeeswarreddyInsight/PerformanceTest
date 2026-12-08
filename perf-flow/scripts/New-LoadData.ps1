@@ -13,8 +13,9 @@ $users = @(Import-Csv (Join-Path $FolderPath "allusers.csv"))
 if ($users.Count -lt $UserCount) { throw "allusers.csv has $($users.Count) users, need $UserCount" }
 
 $reports = @{}
-foreach ($f in Get-ChildItem $FolderPath -Filter "report_*.csv" | Where-Object { $_.Name -match '^report_(\d+)\.csv$' }) {
-  $id = [int]$Matches[1]
+foreach ($f in Get-ChildItem $FolderPath -Filter "report_*.csv") {
+  if ($f.Name -notmatch '^report_(\d+)\.csv$') { continue }
+  $id = [int]$Matches[1]   # matched here, per file (a -match inside the pipeline filter would leave only the last file's id)
   $ids = @(Get-Content $f.FullName | Select-Object -Skip 1 | Where-Object { $_ } | ForEach-Object { ($_ -split ',', 4)[3].Trim() } | Select-Object -Unique)
   if ($ids.Count -gt 0) { $reports[$id] = $ids }
 }
