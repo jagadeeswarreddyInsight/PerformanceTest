@@ -68,9 +68,7 @@ foreach ($i in 1..$Count) {
     $id = $u.Id; $state = "existing"
     # the user keeps the password of the run that created it: set this run's password so the login below works
     if (-not $TokensOnly) {
-      Invoke-Cdm $admin POST "/api/SecurityManagement/UpdateUser" ([ordered]@{
-        Id = $id; LoginId = $login; FirstName = "User"; LastName = "$i"; DisplayName = $login
-        EmailAddress = "$login@example.com"; IsActive = $true; Password = $UserPass }) | Out-Null
+      Invoke-Cdm $admin POST "/api/SecurityManagement/ResetUserPassword" ([ordered]@{ UserId = [int]$id; NewPassword = $UserPass }) | Out-Null
     }
   }
   else {
