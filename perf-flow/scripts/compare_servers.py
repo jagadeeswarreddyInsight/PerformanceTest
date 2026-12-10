@@ -1,95 +1,167 @@
-"""Compare the same performance test across several servers (versions) and show where it got slower.
-Usage: compare_servers.py <out.html> <manifest.json> [--threshold 20]
+"""Compare the same performance test across several servers (versions): rank them, show where performance went down.
+Usage: compare_servers.py <out.html> <manifest.json> [--threshold 20] [--warmup-min 3] [--selected selected_reports.csv]
 manifest.json = [{"label": "...", "server": "...", "success": true/false, "error": "...", "results": "path/results.json or empty", "dashboard": "file name"}]
-The servers are listed oldest -> newest; the first server with results is the baseline."""
-import argparse, html, json, os
+Servers are listed oldest -> newest; the first server with results is the baseline.
+
+A step is flagged when its p95 is more than --threshold % slower than the baseline. The flag is
+  strong (regression)  when typical times moved too (p50 > threshold/2 or p90 > threshold) - the whole step got slower
+  weak  (likely noise) when only the slowest few requests moved - re-run to confirm
+The page is a single self-contained HTML file (no internet needed)."""
+import argparse, csv, json, os, re, statistics, time
+from html_page import write_page
 
 ap = argparse.ArgumentParser()
-ap.add_argument("out"); ap.add_argument("manifest"); ap.add_argument("--threshold", type=float, default=20.0)
+ap.add_argument("out"); ap.add_argument("manifest")
+ap.add_argument("--threshold", type=float, default=20.0)
+ap.add_argument("--warmup-min", type=float, default=3.0, help="minutes at the start left out of the steady-state numbers")
+ap.add_argument("--selected", default="", help="selected_reports.csv (default: next to the manifest)")
 a = ap.parse_args()
-E = lambda s: html.escape(str(s))
+T = a.threshold
+base_dir = os.path.dirname(os.path.abspath(a.manifest))
 man = json.load(open(a.manifest, encoding="utf-8-sig"))
 if isinstance(man, dict): man = [man]
-for m in man:
-    m["r"] = json.load(open(m["results"], encoding="utf-8")) if m.get("results") and os.path.exists(m["results"]) else None
-ok = [m for m in man if m["r"]]
-steps = []
-for m in ok:
-    for s in m["r"]["steps"]:
-        if s["name"] not in steps: steps.append(s["name"])
-def step(m, n): return next((s for s in m["r"]["steps"] if s["name"] == n), None) if m["r"] else None
+
+
+def load_results(m):
+    p = m.get("results") or ""
+    if not p: return None
+    first = p if os.path.isabs(p) else os.path.join(base_dir, p)   # relative paths are relative to the manifest
+    for c in (first, os.path.join(base_dir, os.path.basename(p.replace("\\", "/")))):
+        if c and os.path.exists(c):
+            return json.load(open(c, encoding="utf-8-sig"))
+    return None
+
+
+FRIENDLY = {
+    "CoreRomReportObjectIsCheckedOutByAnotherUser": "Object is checked out by another user",
+    "CoreRomReportObjectIsNotCheckedOut": "Object is not checked out",
+    "CoreRomReportObjectCurrentUserNotAssignedToCurrentWorkflowState": "User not assigned to the object's workflow state",
+}
+
+
+def error_key(msg):
+    m = re.search(r"Error Code: '(\w+)'", msg or "")
+    if m:
+        code = m.group(1)
+        return code, FRIENDLY.get(code) or re.sub(r"(?<!^)(?=[A-Z])", " ", code.replace("CoreRom", "")).strip()
+    msg = (msg or "unknown").strip()
+    if msg.startswith("Object reference not set"): return "NullReference", "Server error: null reference"
+    return msg[:60], msg[:120]
+
+
+def agg_errors(lst):
+    out = {}
+    for e in lst or []:
+        code, text = error_key(e.get("msg"))
+        out.setdefault(code, {"code": code, "text": text, "count": 0})["count"] += int(e.get("count") or 0)
+    return list(out.values())
+
+
+def steady(tl):
+    """Median of the per-minute p95 after the warm-up, ignoring thin minutes at the ramp-down."""
+    if not tl: return None
+    mx = max(t["req"] for t in tl) or 1
+    pts = [t["p95"] for t in tl if t["m"] >= a.warmup_min and t["req"] >= 0.25 * mx and t.get("p95")]
+    return statistics.median(pts) if pts else None
+
+
+def delta(x, b):
+    return None if x is None or not b else round((x - b) / b * 100, 1)
+
+
+# ---- collect ------------------------------------------------------------------------------------------
+S, steps, first_r = [], [], None
+for i, m in enumerate(man):
+    r = load_results(m)
+    s = {"i": i, "label": m.get("label") or f"Server {i + 1}", "server": m.get("server", ""), "ok": bool(r),
+         "error": (m.get("error") or "") if r else (m.get("error") or "no results"), "dashboard": m.get("dashboard") or "", "report": ""}
+    if s["dashboard"]:
+        rep = s["dashboard"].replace("Dashboard", "Report")
+        if os.path.exists(os.path.join(base_dir, rep)): s["report"] = rep
+    if r:
+        first_r = first_r or r
+        for x in r.get("steps", []):
+            if x["name"] not in steps: steps.append(x["name"])
+        s.update(steps={x["name"]: {k: x.get(k) for k in ("count", "errors", "p50", "p90", "p95", "max", "avg", "target", "verdict")} for x in r.get("steps", [])},
+                 errorPct=r.get("errorPct", 0) or 0, failed=r.get("failed", 0), requests=r.get("requests", 0),
+                 throughput=r.get("throughputPerMin", 0) or 0, duration=r.get("durationMin", 0), passed=bool(r.get("passed")),
+                 checks=r.get("checks", []), errors=agg_errors(r.get("errors")), start=r.get("start"),
+                 errorLog=[dict(e, key=error_key(e.get("message"))[0], friendly=error_key(e.get("message"))[1]) for e in (r.get("errorLog") or [])[:500]],
+                 errorLogCsv=f"error_log_{i + 1}.csv" if os.path.exists(os.path.join(base_dir, f"error_log_{i + 1}.csv")) else "",
+                 timeline=[{"m": t["minute"], "req": t["req"], "err": t.get("err", 0), "p50": t.get("p50"), "p95": t.get("p95")} for t in r.get("timeline", [])])
+        s["steady"] = steady(s["timeline"])
+    S.append(s)
+
+ok = [s for s in S if s["ok"]]
 base = ok[0] if ok else None
 
-# regressions against the baseline
-for m in man:
-    m["flags"] = []
-    if m["r"] and base and m is not base:
-        for n in steps:
-            b, c = step(base, n), step(m, n)
-            if b and c and b["p95"]:
-                d = (c["p95"] - b["p95"]) / b["p95"] * 100
-                if d > a.threshold: m["flags"].append(f"{n} p95 +{d:.0f}%")
-        if base["r"]["errorPct"] + 0.5 < m["r"]["errorPct"]: m["flags"].append(f"errors {m['r']['errorPct']:.2f}% (baseline {base['r']['errorPct']:.2f}%)")
-first_bad = next((m for m in man if m["flags"]), None)
+# ---- compare with baseline and with the previous version -----------------------------------------------
+prev = None
+for s in ok:
+    s["vsBase"], s["flags"], s["vsPrev"] = {}, [], {}
+    for n in steps:
+        c, b = s["steps"].get(n), base["steps"].get(n)
+        if not c or not b: continue
+        s["vsBase"][n] = {k: delta(c.get(k), b.get(k)) for k in ("p50", "p90", "p95", "avg", "max")}
+        if prev and prev["steps"].get(n): s["vsPrev"][n] = delta(c.get("p95"), prev["steps"][n].get("p95"))
+        if s is base: continue
+        d = s["vsBase"][n]
+        if (d["p95"] or 0) > T:
+            strong = (d["p50"] or 0) > T / 2 or (d["p90"] or 0) > T
+            s["flags"].append({"what": f"{n} p95", "delta": d["p95"], "strong": strong,
+                               "why": f"p50 {d['p50']:+.0f}%, p90 {d['p90']:+.0f}%" if d["p50"] is not None and d["p90"] is not None else ""})
+    s["steadyDelta"] = delta(s["steady"], base["steady"])
+    if s is not base:
+        if (s["steadyDelta"] or 0) > T:
+            s["flags"].append({"what": "Steady-state p95", "delta": s["steadyDelta"], "strong": True, "why": f"after the first {a.warmup_min:g} min"})
+        if s["errorPct"] > base["errorPct"] + 0.5:
+            s["flags"].append({"what": "Error rate", "delta": None, "strong": True, "why": f"{s['errorPct']:.2f}% vs {base['errorPct']:.2f}%"})
+    s["worstPrev"] = max([v for v in s["vsPrev"].values() if v is not None], default=None)
+    faster = s is not base and all((v["p95"] or 0) < -T for v in s["vsBase"].values()) and s["vsBase"]
+    s["status"] = ("baseline" if s is base else "regressed" if any(f["strong"] for f in s["flags"])
+                   else "weak" if s["flags"] else "faster" if faster else "ok")
+    prev = s
+for s in S:
+    if not s["ok"]: s["status"] = "failed"
 
-def cell(m, n):
-    s = step(m, n)
-    if not s: return "<td>-</td>"
-    txt = f"{s['p95']/1000:.2f} s"; cls = ""
-    if base and m is not base and step(base, n) and step(base, n)["p95"]:
-        d = (s["p95"] - step(base, n)["p95"]) / step(base, n)["p95"] * 100
-        txt += f" <small>({d:+.0f}%)</small>"
-        cls = "bad" if d > a.threshold else ("good" if d < -a.threshold else "")
-    return f'<td class="{cls}">{txt}</td>'
+# ---- score and rank (100 = best on every measure) ------------------------------------------------------
+if ok:
+    best95 = {n: min(s["steps"][n]["p95"] for s in ok if s["steps"].get(n) and s["steps"][n]["p95"]) for n in steps
+              if any(s["steps"].get(n) and s["steps"][n]["p95"] for s in ok)}
+    best50 = {n: min(s["steps"][n]["p50"] for s in ok if s["steps"].get(n) and s["steps"][n]["p50"]) for n in steps
+              if any(s["steps"].get(n) and s["steps"][n]["p50"] for s in ok)}
+    top_thr = max(s["throughput"] for s in ok) or 1
+    for s in ok:
+        r95 = [best95[n] / s["steps"][n]["p95"] for n in best95 if s["steps"].get(n) and s["steps"][n]["p95"]]
+        r50 = [best50[n] / s["steps"][n]["p50"] for n in best50 if s["steps"].get(n) and s["steps"][n]["p50"]]
+        parts = {"p95": statistics.mean(r95) if r95 else 0, "p50": statistics.mean(r50) if r50 else 0,
+                 "throughput": s["throughput"] / top_thr, "errors": max(0.0, 1 - s["errorPct"] / 2)}
+        s["scoreParts"] = {k: round(v * 100, 1) for k, v in parts.items()}
+        s["score"] = round(100 * (0.5 * parts["p95"] + 0.2 * parts["p50"] + 0.15 * parts["throughput"] + 0.15 * parts["errors"]), 1)
+        s["fastestOn"] = [n for n in best95 if s["steps"].get(n) and s["steps"][n]["p95"] == best95[n]]
+    for k, s in enumerate(sorted(ok, key=lambda x: -x["score"])): s["rank"] = k + 1
+best = max(ok, key=lambda x: x["score"]) if ok else None
+first_bad = next((s for s in ok if s["status"] == "regressed"), None) or next((s for s in ok if s["status"] == "weak"), None)
 
-rows = []
-for m in man:
-    r = m["r"]
-    if not r:
-        link = '<a href="' + E(m["dashboard"]) + '">dashboard</a>' if m.get("dashboard") else ""
-        rows.append(f'<tr><td>{E(m["label"])}<br><small>{E(m["server"])}</small></td><td colspan="{len(steps) + 4}" class="bad">Did not finish: {E(m.get("error") or "no results")} {link}</td></tr>')
-        continue
-    verdict = "PASS" if r["passed"] else "FAIL"
-    rows.append(f'<tr><td>{E(m["label"])}<br><small>{E(m["server"])}</small></td>' + "".join(cell(m, n) for n in steps) +
-                f'<td>{r["errorPct"]:.2f}%</td><td>{r["throughputPerMin"]:.0f}/min</td><td class="{"good" if r["passed"] else "bad"}">{verdict}</td>'
-                f'<td>{"<br>".join(E(f) for f in m["flags"]) or ("baseline" if m is base else "no regression")}'
-                + ('<br><a href="' + E(m["dashboard"]) + '">dashboard</a>' if m.get("dashboard") else "") + '</td></tr>')
+# ---- the reports that were used ------------------------------------------------------------------------
+sel_path = a.selected or os.path.join(base_dir, "selected_reports.csv")
+reports = list(csv.DictReader(open(sel_path, encoding="utf-8-sig"))) if os.path.exists(sel_path) else []
 
-# grouped bar chart: p95 per step, one bar per server
-COL = ["#2563eb", "#16a34a", "#d97706", "#9333ea", "#dc2626", "#0891b2", "#4b5563", "#be185d", "#65a30d", "#7c3aed"]
-mx = max([s["p95"] for m in ok for s in m["r"]["steps"] if s["p95"]] or [1])
-W, H, L, B = 760, 280, 50, 40
-gw = (W - L - 10) / max(len(steps), 1)
-svg = [f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="p95 per step and server" style="width:100%;height:auto">']
-for i in range(5):
-    y = H - B - (H - B - 20) * i / 4
-    svg.append(f'<line x1="{L}" y1="{y:.0f}" x2="{W-10}" y2="{y:.0f}" stroke="#ddd"/><text x="{L-6}" y="{y+4:.0f}" font-size="10" text-anchor="end" fill="#555">{mx*i/4/1000:.1f}s</text>')
-for gi, n in enumerate(steps):
-    bw = gw * 0.8 / max(len(ok), 1)
-    for k, m in enumerate(ok):
-        s = step(m, n)
-        if not s: continue
-        h = (H - B - 20) * s["p95"] / mx
-        x = L + gi * gw + gw * 0.1 + k * bw
-        svg.append(f'<rect x="{x:.1f}" y="{H-B-h:.1f}" width="{bw-1:.1f}" height="{h:.1f}" fill="{COL[k % len(COL)]}"><title>{E(m["label"])} {E(n)} p95 {s["p95"]} ms</title></rect>')
-    svg.append(f'<text x="{L + gi*gw + gw/2:.0f}" y="{H-B+16}" font-size="11" text-anchor="middle" fill="#333">{E(n)}</text>')
-svg.append("</svg>")
-legend = " ".join(f'<span><i style="background:{COL[k % len(COL)]}"></i>{E(m["label"])}</span>' for k, m in enumerate(ok))
+data = {
+    "generated": time.strftime("%Y-%m-%d %H:%M"), "threshold": T, "warmup": a.warmup_min, "steps": steps,
+    "meta": {k: (first_r or {}).get(k) for k in ("title", "mode", "users", "rampSec", "holdSec", "runsPerObject")},
+    "reports": [{"id": r.get("ReportId"), "name": r.get("Name"), "objects": r.get("Objects"), "total": r.get("TotalObjects")} for r in reports],
+    "servers": S, "baseline": base["i"] if base else None, "best": best["i"] if best else None,
+    "firstBad": {"i": first_bad["i"], "strong": first_bad["status"] == "regressed"} if first_bad else None,
+}
 
-if not ok: banner = '<div class="box bad">No server produced results.</div>'
-elif first_bad: banner = f'<div class="box bad"><b>Performance went down at {E(first_bad["label"])}</b> (compared with {E(base["label"])}): {E("; ".join(first_bad["flags"]))}</div>'
-else: banner = f'<div class="box good"><b>No regression</b> against {E(base["label"])} (threshold +{a.threshold:.0f}% on p95).</div>'
+write_page("compare_template.html", a.out, data)
 
-head = "".join(f"<th>{E(n)} p95</th>" for n in steps)
-page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Server comparison</title><style>
-body{{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#1f2937;max-width:1100px}}h1{{margin:0 0 4px}}.note{{color:#6b7280}}
-table{{border-collapse:collapse;width:100%;margin:12px 0}}th,td{{border:1px solid #e5e7eb;padding:6px 8px;text-align:left;vertical-align:top}}th{{background:#f3f4f6}}
-.bad{{background:#fee2e2}}.good{{background:#dcfce7}}.box{{padding:10px 14px;border-radius:6px;margin:12px 0}}small{{color:#6b7280}}
-.legend span{{margin-right:14px}}.legend i{{display:inline-block;width:12px;height:12px;margin-right:4px;vertical-align:middle}}</style></head><body>
-<h1>Server comparison</h1><p class="note">Same test on each server, listed oldest to newest. The first server with results is the baseline; a step is flagged when its 95th percentile is more than {a.threshold:.0f}% slower.</p>
-{banner}
-<div class="legend">{legend}</div>{"".join(svg)}
-<table><tr><th>Server</th>{head}<th>Error rate</th><th>Throughput</th><th>Targets</th><th>Compared with baseline</th></tr>{"".join(rows)}</table>
-</body></html>"""
-open(a.out, "w", encoding="utf-8").write(page)
+# ---- short text summary (for the job log / step summary) -----------------------------------------------
 print(a.out)
+for s in sorted(S, key=lambda x: x.get("rank", 99)):
+    if not s["ok"]: print(f"  -  {s['label']}: did not finish ({s['error']})"); continue
+    fl = "; ".join(x["what"] + " " + ("+%.0f%%" % x["delta"] if x["delta"] is not None else x["why"]) + ("" if x["strong"] else " (weak)") for x in s["flags"])
+    print("  #%d %s: score %s, status %s%s" % (s["rank"], s["label"], s["score"], s["status"], " (" + fl + ")" if fl else ""))
+if best: print(f"Best host: {best['label']}")
+if first_bad: print(("Performance went down at " if first_bad["status"] == "regressed" else "Possible slowdown (likely noise) at ") + first_bad["label"])

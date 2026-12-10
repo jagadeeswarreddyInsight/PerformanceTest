@@ -119,7 +119,7 @@ jobs:
             $run = Get-ChildItem $wd -Directory -Filter "run_*" -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
             $entry = [ordered]@{ label = $label; server = $url; success = ($code -eq 0); error = ""; results = ""; dashboard = "" }
             if ($run) {
-              foreach ($f in "Dashboard.html", "Report.html", "status.json", "results.json", "visibility.csv", "mapping.csv") {
+              foreach ($f in "Dashboard.html", "Report.html", "status.json", "results.json", "visibility.csv", "mapping.csv", "error_log.csv") {
                 if (Test-Path "$($run.FullName)\$f") { Copy-Item "$($run.FullName)\$f" "$out\$($f -replace '\.', "_$i.")" -Force }
               }
               if (Test-Path "$out\Dashboard_$i.html") { $entry.dashboard = "Dashboard_$i.html" }

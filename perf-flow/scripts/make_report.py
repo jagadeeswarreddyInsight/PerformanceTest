@@ -1,8 +1,9 @@
-"""Plain-language HTML report + results.json (input for the dashboard).
+"""Report.html (same look as the comparison page) + results.json (input for the dashboard).
 Usage: make_report.py <results.jtl> <data_dir> <out_dir> <mode> <runs_per_object> [--ramp S] [--hold S]
                       [--targets targets.json] [--baselines baselines.json] [--label text]"""
-import argparse, csv, json, os, re, statistics
+import argparse, csv, datetime, json, os, re, statistics
 from collections import defaultdict
+from html_page import write_page
 
 ap = argparse.ArgumentParser()
 ap.add_argument("jtl"); ap.add_argument("data"); ap.add_argument("out"); ap.add_argument("mode"); ap.add_argument("runs")
@@ -18,13 +19,20 @@ T = load(a.targets, os.path.join(here, "..", "targets.json")); B = load(a.baseli
 mp = list(csv.DictReader(open(os.path.join(a.data, "mapping.csv"))))
 objuser = {}
 for m in mp:
-    for r in csv.DictReader(open(os.path.join(a.data, f"user_{m['Thread']}.csv"))):
+    uf = os.path.join(a.data, f"user_{m['Thread']}.csv")
+    if not os.path.exists(uf): continue
+    for r in csv.DictReader(open(uf)):
         objuser[r["currentObjectId"]] = int(m["Thread"])
+def thread_no(name):   # JMeter thread name ends in "<group>-<thread>", e.g. "... Checkout 1-6" = thread 6
+    t = re.search(r"(\d+)-(\d+)$", name or "")
+    return int(t.group(2)) if t else None
 rows = []
 for r in csv.DictReader(open(a.jtl, encoding="utf-8")):
     f = re.findall(r"(\d+)$", r["label"])
     rows.append(dict(kind=re.sub(r"\s+\d+$", "", r["label"]), ms=int(r["elapsed"]), ok=r["success"] == "true",
-                     user=objuser.get(f[0]) if f else None, ts=int(r["timeStamp"]), msg=r["responseMessage"]))
+                     user=(objuser.get(f[0]) if f else None) or thread_no(r.get("threadName")), ts=int(r["timeStamp"]), msg=r["responseMessage"],
+                     obj=f[0] if f else "", code=r.get("responseCode", ""), url=r.get("URL", ""),
+                     fail=r.get("failureMessage", "")))
 if not rows:
     raise SystemExit("no samples in " + a.jtl)
 t0 = min(r["ts"] for r in rows); t1 = max(r["ts"] + r["ms"] for r in rows)
@@ -64,35 +72,32 @@ for m in mp:
 ec = defaultdict(int)
 for r in fails: ec[r["msg"][:110] or "(no message)"] += 1
 errors = sorted(ec.items(), key=lambda x: -x[1])[:8]
+
+# error log: every failed request with its full server message (also written as error_log.csv next to results.json)
+thread = {int(m["Thread"]): m for m in mp}
+error_log = []
+for r in sorted(fails, key=lambda x: x["ts"]):
+    m = thread.get(r["user"]) or {}
+    msg = (r["msg"] or r["fail"] or "(no message)").strip()
+    tok = re.search(r"Exception Token: '([0-9a-f-]+)'", msg)
+    code = re.search(r"Error Code: '(\w+)'", msg)
+    error_log.append(dict(time=r["ts"], sec=round((r["ts"] - t0) / 1000), step=names.get(r["kind"], r["kind"]), user=m.get("User", ""),
+                          report=m.get("ReportId", ""), object=r["obj"], http=r["code"], ms=r["ms"],
+                          code=code.group(1) if code else ("NullReference" if msg.startswith("Object reference not set") else ""),
+                          token=tok.group(1) if tok else "", api=re.sub(r"^https?://[^/]+", "", r["url"]), message=msg))
+os.makedirs(a.out, exist_ok=True)
+with open(os.path.join(a.out, "error_log.csv"), "w", newline="", encoding="utf-8-sig") as fh:
+    w = csv.DictWriter(fh, fieldnames=["time", "sec", "step", "user", "report", "object", "http", "ms", "code", "token", "api", "message"])
+    w.writeheader()
+    for e in error_log: w.writerow({**e, "time": datetime.datetime.fromtimestamp(e["time"] / 1000).strftime("%Y-%m-%d %H:%M:%S")})
 nu = len(mp)
 title = (f"{nu} users on {nu} different reports" if a.mode == "DifferentReports" else f"{nu} users sharing one report (different objects)")
 summary = dict(label=a.label or a.mode, mode=a.mode, title=title, users=nu, runsPerObject=a.runs, rampSec=a.ramp, holdSec=a.hold,
                durationMin=round(dur_min, 2), requests=tot, failed=len(fails), errorPct=round(err_pct, 3), throughputPerMin=round(tot / dur_min, 1),
                passed=passed, checks=[dict(name=n, ok=o) for n, o in checks], steps=steps, timeline=timeline, usersDetail=users,
-               errors=[dict(msg=k, count=n) for k, n in errors], start=t0)
+               errors=[dict(msg=k, count=n) for k, n in errors], errorLog=error_log[:1000], start=t0)
 os.makedirs(a.out, exist_ok=True)
 json.dump(summary, open(os.path.join(a.out, "results.json"), "w"), indent=1)
 
-what = ("Each user works only on their own report." if a.mode == "DifferentReports"
-        else "The report's objects were split between the users with no overlap, so nobody touches the same object.")
-profile = (f"Users were added over {a.ramp}s, then the load was held; total {a.ramp + a.hold}s." if a.hold else "Each user went once through their objects.")
-sec = lambda ms: f"{ms/1000:.2f} s"
-kt = "".join(f"<tr><td>{s['name']}</td><td>{s['count']}</td><td>{sec(s['p50'])}</td><td>{sec(s['p95'])}</td><td>{sec(s['max'])}</td>"
-             f"<td>{sec(s['target']) if s['target'] else '-'}</td><td class='{s['verdict']}'>{s['verdict']}</td><td>{s['errors']}</td></tr>" for s in steps)
-ct = "".join(f"<li class='{'PASS' if o else 'FAIL'}'>{'PASS' if o else 'FAIL'}: {n}</li>" for n, o in checks)
-ut = "".join(f"<tr><td>{u['user']}</td><td>Report {u['report']}</td><td>{u['objects']}</td><td>{u['requests']}</td><td>{u['errors']}</td><td>{sec(u['p50'])}</td></tr>" for u in users)
-et = "".join(f"<li><b>{n}x</b> {k}</li>" for k, n in errors) or "<li>No failures.</li>"
-css = ("body{font:16px/1.5 system-ui,Segoe UI,Arial;margin:0;background:#f6f7f9;color:#1c2430}main{max-width:960px;margin:auto;padding:24px 16px 48px}"
-       "h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 8px}.box{background:#fff;border:1px solid #e3e7ee;border-radius:10px;padding:14px 16px;margin:12px 0}"
-       "table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e3e7ee}th,td{padding:8px 10px;border-bottom:1px solid #e3e7ee;text-align:left}th{background:#f0f2f6}"
-       ".PASS{color:#12805c;font-weight:600}.FAIL{color:#b42318;font-weight:600}.n\\/a{color:#6b7280}.bad{border-left:6px solid #b42318}.good{border-left:6px solid #12805c}.scroll{overflow-x:auto}")
-page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title><style>{css}</style></head><body><main>
-<h1>{title}</h1>
-<p>{what} {profile} Each user did checkout, check-in and full refresh on their objects. Duration {dur_min:.1f} min.</p>
-<div class="box {'good' if passed else 'bad'}"><b>{'PASSED' if passed else 'FAILED'}</b>: {tot:,} requests, {len(fails)} failed ({err_pct:.2f}%), {summary['throughputPerMin']} requests/min.<ul>{ct}</ul></div>
-<h2>How long each step takes</h2><div class="scroll"><table><tr><th>Step</th><th>Requests</th><th>Typical (median)</th><th>95 in 100 faster than</th><th>Slowest</th><th>Target (95th)</th><th>Verdict</th><th>Failed</th></tr>{kt}</table></div>
-<p>Targets come from the performance test plan (targets.json). Full refresh is judged only when a single-user baseline exists (baselines.json).</p>
-<h2>Each user</h2><div class="scroll"><table><tr><th>User</th><th>Report</th><th>Objects</th><th>Requests</th><th>Failed</th><th>Typical wait</th></tr>{ut}</table></div>
-<h2>Failures by message</h2><div class="box"><ul>{et}</ul></div></main></body></html>"""
-open(os.path.join(a.out, "Report.html"), "w", encoding="utf-8").write(page)
+write_page("run_template.html", os.path.join(a.out, "Report.html"), {"kind": "report", "runs": [summary], "generated": datetime.datetime.now().strftime("%Y-%m-%d %H:%M")})
 print(os.path.join(a.out, "Report.html"), "PASS" if passed else "FAIL")

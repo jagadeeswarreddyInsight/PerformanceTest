@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CDM performance run</title>
+<style>
+/*__THEME__*/
+/* ---- run page extras ---- */
+.glow-red{border-color:rgba(239,68,68,.5);background:linear-gradient(150deg,rgba(220,38,38,.24),var(--card) 58%);box-shadow:0 0 34px rgba(239,68,68,.2),var(--shadow)}
+.titlerow{justify-content:space-between}.titlerow>div:first-of-type{flex:1;min-width:0}
+.runpick{display:flex;flex-direction:column;align-items:flex-end;gap:4px}.runpick .seg button{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.checks{list-style:none;padding:0;margin:12px 0 0}.checks li{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.checks .ic{width:22px;height:22px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:#fff}.checks .ic svg{width:14px;height:14px}
+.gauge{margin:12px 0 4px}.gauge .gh{display:flex;justify-content:space-between;gap:8px;font-size:13.5px}.gauge .gh b{font-weight:700}
+.gauge .gt{position:relative;height:12px;border-radius:99px;background:var(--grid);margin-top:6px;overflow:visible}
+.gauge .gf{position:absolute;left:0;top:0;bottom:0;border-radius:99px;width:0;transition:width 1.3s cubic-bezier(.2,.8,.2,1)}.in .gauge .gf{width:var(--w)}
+.gauge .gm{position:absolute;top:-4px;bottom:-4px;border-left:2px dashed var(--ink);opacity:.6}
+.urow{display:grid;grid-template-columns:minmax(120px,190px) 1fr 70px;gap:12px;align-items:center;margin:8px 0;font-size:13px}
+.urow .lab b{display:block}.urow .lab span{font-size:11.5px;color:var(--muted)}
+.stage{display:grid;grid-template-columns:40px 1fr 80px;gap:14px;align-items:center;padding:12px 6px;border-top:1px solid var(--line);opacity:0;transform:translateX(-12px);transition:all .5s ease}
+.in .stage{opacity:1;transform:none}.stage:first-child{border-top:0}
+.sdot{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff}.sdot svg{width:18px;height:18px}
+.sbar{height:6px;border-radius:99px;background:var(--grid);margin-top:7px;overflow:hidden}.sbar i{display:block;height:100%;width:0;border-radius:99px;transition:width 1.2s ease .2s}.in .sbar i{width:var(--w)}
+.ssec{text-align:right;font-weight:700}
+.errline{border:1px solid rgba(239,68,68,.5);background:rgba(239,68,68,.12);border-radius:12px;padding:12px 14px;margin:12px 0;font-size:14px}
+tr.go{cursor:pointer}tr.go:hover td{background:rgba(129,140,248,.08)}tr.cur td{background:rgba(129,140,248,.16)}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<header class="hero">
+  <svg class="wave" viewBox="0 0 1440 240" preserveAspectRatio="none" aria-hidden="true"><defs>
+    <linearGradient id="wv1" x1="0" x2="1"><stop offset="0" stop-color="#6366f1" stop-opacity="0"/><stop offset=".5" stop-color="#818cf8" stop-opacity=".55"/><stop offset="1" stop-color="#c084fc" stop-opacity=".2"/></linearGradient>
+    <linearGradient id="wv2" x1="0" x2="1"><stop offset="0" stop-color="#0ea5e9" stop-opacity="0"/><stop offset=".6" stop-color="#38bdf8" stop-opacity=".45"/><stop offset="1" stop-color="#6366f1" stop-opacity=".1"/></linearGradient></defs>
+    <path d="M-80 150 C 240 60, 520 220, 820 120 S 1300 40, 1520 110" fill="none" stroke="url(#wv1)" stroke-width="3"/>
+    <path d="M-80 170 C 260 90, 560 240, 860 140 S 1320 70, 1520 140" fill="none" stroke="url(#wv2)" stroke-width="2"/>
+    <path d="M-80 190 C 280 120, 600 250, 900 160 S 1340 100, 1520 170" fill="none" stroke="url(#wv1)" stroke-width="1.2" opacity=".7"/></svg>
+  <div class="wrap">
+  <div class="top">
+    <div class="crumb"><span class="brand"></span>CDM PERFORMANCE <span class="sep">›</span> <span id="crumb">RUN REPORT</span></div>
+    <nav class="tabs" role="tablist"><div class="tabbar">
+      <a href="#overview" role="tab" data-i="grid">Overview</a><a href="#steps" role="tab" data-i="bars">Steps</a><a href="#timeline" role="tab" data-i="clock">Over time</a>
+      <a href="#users" role="tab" data-i="users">Users</a><a href="#errors" role="tab" data-i="alert">Errors</a><a href="#pipeline" role="tab" data-i="list">Pipeline</a>
+    </div></nav>
+    <div class="btns"><button class="btn" id="theme"><span class="bi" data-i="sun"></span>Theme</button><button class="btn" id="dl"><span class="bi" data-i="bars"></span>Data</button></div>
+  </div>
+  <div class="titlerow">
+    <svg class="logo" viewBox="0 0 120 90" aria-hidden="true"><defs><linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#6366f1"/></linearGradient><linearGradient id="lg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#f97316"/></linearGradient></defs>
+      <g transform="rotate(-8 55 45)"><rect x="10" y="12" width="84" height="56" rx="8" fill="rgba(30,41,99,.85)" stroke="url(#lg1)" stroke-width="4"/><polyline points="24,54 42,40 54,48 78,26" fill="none" stroke="#7dd3fc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><polygon points="80,20 84,32 72,28" fill="#7dd3fc"/></g>
+      <circle cx="96" cy="66" r="17" fill="url(#lg2)"/><polygon points="98,53 88,69 96,69 93,80 104,63 96,63" fill="#fff"/></svg>
+    <div><h1 id="title"></h1><div class="meta" id="meta"></div></div>
+    <div class="runpick hide" id="pickBox"><span class="eyebrow">Scenario</span><div class="seg" id="runPick"></div></div>
+  </div>
+</div></header>
+<main id="main"><div class="wrap">
+  <section id="overview" class="reveal panel" role="tabpanel">
+    <div class="kpis" id="kpis"></div>
+    <div class="cards"><div class="card" id="resultCard"></div><div class="card glow-purple" id="targetCard"></div></div>
+    <div class="row2">
+      <div class="card glow-blue" id="chartCard"><div class="chartbar"><div class="ctitle"><span class="bi" data-i="bars"></span>Response time per step</div><div class="seg" id="stepView"></div></div>
+        <div id="stepBars"></div><div id="stepTable" style="display:none"></div></div>
+      <div class="card glow-purple"><div class="ctitle"><span class="bi" data-i="bulb" style="color:#facc15"></span>Key insights</div><div id="insights"></div></div>
+    </div>
+    <div class="card glow-blue hide" id="allRuns" style="margin-top:20px"></div>
+  </section>
+
+  <section id="steps" class="reveal panel" role="tabpanel"><h2>Each step</h2><p class="lead">Bar runs from p50 (typical request, ○) to p95 (95 in 100 requests are faster), with a tick at p90. A long bar means unstable response times. Red dashed line = target.</p>
+    <div class="card" id="spreadBox"></div><div class="card scroll" id="stepDetail" style="margin-top:20px"></div>
+    <p class="note">Targets come from the performance test plan (targets.json). Full refresh is judged only when a single-user baseline exists (baselines.json).</p></section>
+
+  <section id="timeline" class="reveal panel" role="tabpanel"><h2>Over time</h2><p class="lead">Minute by minute during the run. Bars = requests per minute (right axis); lines = response time (left axis). Red points = minutes with failed requests. Click the legend to hide a series.</p>
+    <div class="card"><div class="chartbar"><div class="seg" id="tlScale"></div><div class="legend" id="tlLegend"></div></div><div id="tlChart"></div></div></section>
+
+  <section id="users" class="reveal panel" role="tabpanel"><h2>Each user</h2><p class="lead">Typical wait (median) per test user, with the failed requests on the right. One slow or failing user usually points at test data or permissions rather than server load.</p>
+    <div class="card" id="userBars"></div><div class="card scroll" id="userTable" style="margin-top:20px"></div></section>
+
+  <section id="errors" class="reveal panel" role="tabpanel"><h2>Errors by type</h2><p class="lead">Failed requests grouped by the server's error code. Click a row to see those requests in the error log below.</p><div class="card scroll" id="errBox"></div>
+    <div class="card glow-purple" style="margin-top:20px"><div class="chartbar"><div class="ctitle"><span class="bi" data-i="doc"></span>Error log <span class="small" id="logCount" style="text-transform:none;letter-spacing:0;font-weight:500"></span></div>
+      <div class="logtools"><select id="fStep"></select><select id="fCode"></select><select id="fUser"></select><input id="fText" type="search" placeholder="Search message, token, object…"><button class="btn" id="logCsv"><span class="bi" data-i="doc"></span>CSV</button></div></div>
+      <div class="scroll" id="logBox"></div></div></section>
+
+  <section id="pipeline" class="reveal panel" role="tabpanel"><h2>Pipeline run</h2><p class="lead" id="pipeLead"></p>
+    <div id="pipeErr"></div><div class="card" id="stages"></div><div class="card hide" id="visBox" style="margin-top:20px"></div></section>
+</div></main>
+<div id="tip"></div>
+<script>
+const D = __DATA__;
+const RUNS = D.runs || [], ST = D.status || null, VIS = D.visibility || [];
+let R = RUNS[0] || null;
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ms = v => v == null || isNaN(v) ? "–" : (Math.abs(v) >= 1000 ? (v / 1000).toFixed(2) + " s" : Math.round(v) + " ms");
+const tipAttr = t => ` data-tip="${esc(t)}"`;
+const wbr = s => esc(s).replace(/([\/.])/g, "$1<wbr>");
+const STC = { "Checkout": "#6366f1", "Check-in": "#06b6d4", "Full refresh": "#f59e0b" };
+const stc = (n, i) => STC[n] || ["#6366f1", "#06b6d4", "#f59e0b", "#ec4899", "#10b981"][i % 5];
+const ICON = {
+  grid: '<rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="18" height="4" rx="1"/><rect x="3" y="16" width="18" height="4" rx="1"/>',
+  bars: '<path d="M5 20V10M12 20V4M19 20v-7"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
+  alert: '<path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4M12 17h.01"/>', list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>',
+  server: '<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/>',
+  rocket: '<path d="M5 15c-1.5 1.5-2 5-2 5s3.5-.5 5-2M9 15l-3-3c1-3 4.5-8 13-9-1 8.5-6 12-9 13l-1-1Z"/><circle cx="15" cy="9" r="1.5"/>',
+  check: '<path d="m5 12 5 5 9-10"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
+  doc: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>', star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9L12 3Z"/>',
+  up: '<path d="M7 17 17 7M9 7h8v8"/>', target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  dots: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>'
+};
+const ic = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ""}</svg>`;
+$$(".bi[data-i]").forEach(e => e.innerHTML = ic(e.dataset.i));
+$$("nav.tabs a[data-i]").forEach(a => a.insertAdjacentHTML("afterbegin", `<span class="ti">${ic(a.dataset.i)}</span>`));
+const FRIENDLY = { CoreRomReportObjectIsCheckedOutByAnotherUser: "Object is checked out by another user", CoreRomReportObjectIsNotCheckedOut: "Object is not checked out",
+  CoreRomReportObjectCurrentUserNotAssignedToCurrentWorkflowState: "User not assigned to the object's workflow state", NullReference: "Server error: null reference" };
+const friendly = e => e.code ? (FRIENDLY[e.code] || e.code.replace("CoreRom", "").replace(/(?!^)(?=[A-Z])/g, " ")) : String(e.message || "unknown").slice(0, 120);
+function niceMax(v) { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); for (const k of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (k * p >= v) return k * p; return 10 * p; }
+function replay(el) { el.classList.remove("in"); requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("in"))); }
+function seg(box, opts, cur, cb) {
+  box.innerHTML = opts.map(([v, t, tip]) => `<button data-v="${v}" class="${v === cur ? "on" : ""}"${tip ? tipAttr(tip) : ""}>${t}</button>`).join("");
+  box.onclick = e => { const b = e.target.closest("button"); if (!b) return; [...box.children].forEach(x => x.classList.toggle("on", x === b)); cb(b.dataset.v); };
+}
+const kwave = `<svg class="kw" viewBox="0 0 200 40" preserveAspectRatio="none"><path d="M0 28 C40 12 70 38 110 24 S170 8 200 22 V40 H0Z" fill="var(--k)" opacity=".28"/><path d="M0 31 C50 20 80 40 120 29 S175 16 200 27" fill="none" stroke="var(--k)" stroke-width="1.6"/></svg>`;
+// tile: [label, value, sub, valueClass, colour, icon, [cornerIcon, cornerColour], isText]
+const tilesHtml = ts => ts.map(([k, v, d, c, kc, icn, [cn, cc], txt], n) => `<div class="kpi" style="--k:${kc};transition-delay:${n * 70}ms"><div class="eyebrow"><span class="bi">${ic(icn)}</span>${k}</div>
+  <div class="v ${c}${txt ? " txt" : ""}">${v}</div><div class="d">${d}</div><span class="corner" style="background:${cc};box-shadow:0 0 14px ${cc}">${ic(cn)}</span>${kwave}</div>`).join("");
+const pill = (t, c) => `<span class="pill" style="color:${c};background:color-mix(in srgb,${c} 16%,transparent)">${esc(t)}</span>`;
+const VC = { PASS: "var(--good)", FAIL: "var(--bad)" };
+function sortable(box, cols, rows, sortC) {
+  let c0 = sortC || 0, dir = 1;
+  function render() {
+    const rs = [...rows].sort((a, b) => { const x = cols[c0][1](a), y = cols[c0][1](b); return (x == null) - (y == null) || (x > y ? 1 : x < y ? -1 : 0) * dir; });
+    box.innerHTML = `<table><tr>${cols.map((c, i) => `<th class="sort" data-c="${i}">${esc(c[0])}</th>`).join("")}</tr>` + rs.map(r => `<tr>${cols.map(c => `<td>${c[2](c[1](r), r)}</td>`).join("")}</tr>`).join("") + `</table>`;
+  }
+  box.onclick = e => { const th = e.target.closest("th.sort"); if (!th) return; const c = +th.dataset.c; dir = c === c0 ? -dir : 1; c0 = c; render(); };
+  render();
+}
+
+/* ---------- header ---------- */
+const isDash = D.kind === "dashboard";
+$("#crumb").textContent = isDash ? "DASHBOARD" : "RUN REPORT";
+function header() {
+  $("#title").innerHTML = R ? `${esc(R.title)} · <span class="grad">${R.passed ? "passed" : "failed"}</span>` : `Pipeline run · <span class="grad">${ST && ST.success ? "succeeded" : "stopped"}</span>`;
+  const st = ST || {};
+  $("#meta").innerHTML = [R && R.label && `<b>${esc(R.label)}</b>`, st.server && wbr(st.server), R && `${R.users} users`,
+    R && (R.holdSec ? `ramp ${R.rampSec}s + hold ${R.holdSec}s` : `${R.runsPerObject} run(s) per object`), R && `${R.durationMin.toFixed(1)} min`,
+    R && R.start && `started ${new Date(R.start).toLocaleString()}`, st.finishedAt && `finished ${esc(String(st.finishedAt).slice(0, 19).replace("T", " "))}`,
+    D.generated && `generated ${esc(D.generated)}`].filter(Boolean).join(" · ");
+}
+
+/* ---------- overview ---------- */
+function overview() {
+  if (!R) return overviewNoRun();
+  const S = R.steps, okC = R.checks.filter(c => c.ok).length, over = S.filter(s => s.verdict === "FAIL");
+  $("#kpis").innerHTML = tilesHtml([
+    ["Result", R.passed ? "PASSED" : "FAILED", `${okC} of ${R.checks.length} checks met`, R.passed ? "good" : "bad", R.passed ? "#22c55e" : "#ef4444", "target", R.passed ? ["check", "#22c55e"] : ["x", "#ef4444"]],
+    ["Users", `<span class="cu" data-to="${R.users}" data-f="int">${R.users}</span>`, R.mode === "DifferentReports" ? "each on their own report" : "sharing one report", "", "#3b82f6", "users", ["users", "#3b82f6"]],
+    ["Requests", `<span class="cu" data-to="${R.requests}" data-f="loc">${R.requests.toLocaleString()}</span>`, `${S.length} steps`, "", "#8b5cf6", "bars", ["dots", "#8b5cf6"]],
+    ["Error rate", R.errorPct.toFixed(2) + "%", `${R.failed} failed request${R.failed === 1 ? "" : "s"}`, R.failed ? "bad" : "good", R.failed ? "#e11d48" : "#22c55e", "alert", R.failed ? ["alert", "#e11d48"] : ["check", "#22c55e"]],
+    ["Throughput", `<span class="cu" data-to="${Math.round(R.throughputPerMin)}" data-f="int">${Math.round(R.throughputPerMin)}</span>`, "requests per minute", "", "#06b6d4", "rocket", ["up", "#06b6d4"]],
+    ["Duration", R.durationMin.toFixed(1) + " min", R.holdSec ? `ramp ${R.rampSec}s + hold ${R.holdSec}s` : "one pass over the objects", "", "#6366f1", "clock", ["clock", "#6366f1"]],
+  ]);
+  // result card: ring = share of checks met
+  const p = R.checks.length ? okC / R.checks.length * 100 : 0;
+  $("#resultCard").className = "card " + (R.passed ? "glow-green" : "glow-red");
+  $("#resultCard").innerHTML = `<div class="ctitle"><span class="bi" style="color:${R.passed ? "#22c55e" : "#ef4444"}">${ic(R.passed ? "check" : "alert")}</span>Test result<span class="winner" style="${R.passed ? "" : "border-color:rgba(239,68,68,.7);color:#f87171;background:rgba(239,68,68,.12);box-shadow:0 0 14px rgba(239,68,68,.25)"}">${R.passed ? "PASSED ✓" : "FAILED ✕"}</span></div>
+    <div class="best"><div class="ringbox" style="position:relative;margin-top:6px"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" fill="none" stroke="var(--grid)" stroke-width="12"/>
+      <circle class="ring" cx="60" cy="60" r="50" fill="none" stroke="url(#rgR)" stroke-width="12" stroke-linecap="round" pathLength="100" style="--off:${100 - p}"/>
+      <defs><linearGradient id="rgR"><stop offset="0" stop-color="${R.passed ? "#22c55e" : "#f97316"}"/><stop offset="1" stop-color="${R.passed ? "#2563eb" : "#ef4444"}"/></linearGradient></defs></svg>
+      <div class="ringtxt"><b>${okC}/${R.checks.length}</b><span>checks met</span></div></div>
+      <div style="min-width:0;flex:1"><ul class="checks">${R.checks.map(c => `<li><span class="ic" style="background:${c.ok ? "#22c55e" : "#ef4444"};box-shadow:0 0 10px ${c.ok ? "#22c55e" : "#ef4444"}">${ic(c.ok ? "check" : "x")}</span><span>${esc(c.name)}</span></li>`).join("")}</ul></div></div>`;
+  // each step against its target
+  $("#targetCard").innerHTML = `<div class="ctitle"><span class="bi" style="color:#a78bfa">${ic("target")}</span>Each step against its target (p95)</div>` + S.map((s, i) => {
+    const t = s.target, r = t ? s.p95 / t : null, c = r == null ? stc(s.name, i) : r > 1 ? "#ef4444" : r > .8 ? "#f59e0b" : "#22c55e";
+    const w = r == null ? 100 * s.p95 / Math.max(...S.map(x => x.p95), 1) : Math.min(r, 1.5) / 1.5 * 100;
+    return `<div class="gauge"${tipAttr(`${s.name}\np50 ${ms(s.p50)} · p90 ${ms(s.p90)} · p95 ${ms(s.p95)}\nmax ${ms(s.max)} · ${s.count} requests, ${s.errors} failed`)}>
+      <div class="gh"><span><b>${esc(s.name)}</b> <span class="small">${s.count} requests</span></span><span><b style="color:${c}">${ms(s.p95)}</b> <span class="small">${t ? `of ${ms(t)} · ${r > 1 ? "+" + Math.round((r - 1) * 100) + "% over" : Math.round(r * 100) + "% of target"}` : "no target"}</span></span></div>
+      <div class="gt"><div class="gf" style="--w:${w}%;background:linear-gradient(90deg,${c}66,${c});box-shadow:0 0 10px ${c}88;transition-delay:${i * .12}s"></div>${t ? `<div class="gm" style="left:${100 / 1.5}%"${tipAttr("target " + ms(t))}></div>` : ""}</div></div>`;
+  }).join("") + `<div class="small" style="margin-top:10px">${over.length ? `<b style="color:var(--bad)">${over.length} step${over.length > 1 ? "s" : ""} over target.</b> ` : ""}Dashed line = target; bar shows p95 up to 150% of it.</div>`;
+  stepBars();
+  insights();
+  allRuns();
+}
+function overviewNoRun() {
+  const st = ST || { stages: [] }, done = st.stages.filter(s => s.status === "passed").length, bad = st.stages.find(s => s.status === "failed");
+  $("#kpis").innerHTML = tilesHtml([
+    ["Result", "STOPPED", "before the load test ran", "bad", "#ef4444", "target", ["x", "#ef4444"]],
+    ["Server", wbr(st.server || "–"), st.mode || "", "", "#3b82f6", "server", ["server", "#3b82f6"], true],
+    ["Users", st.users ?? "–", "planned", "", "#8b5cf6", "users", ["users", "#8b5cf6"]],
+    ["Stages done", `${done}<span class="small"> / ${st.stages.length}</span>`, bad ? "one failed" : "", bad ? "bad" : "", "#f59e0b", "list", bad ? ["alert", "#ef4444"] : ["check", "#22c55e"]],
+    ["Stopped at", bad ? esc(bad.name) : "–", "", "bad", "#e11d48", "alert", ["alert", "#e11d48"], true],
+    ["Time spent", Math.round(st.stages.reduce((t, s) => t + (s.seconds || 0), 0)) + " s", "before stopping", "", "#6366f1", "clock", ["clock", "#6366f1"]],
+  ]);
+  $("#resultCard").className = "card glow-red";
+  $("#resultCard").innerHTML = `<div class="ctitle"><span class="bi" style="color:#ef4444">${ic("alert")}</span>Run stopped</div><div class="errline">${esc(st.error || "No load-test results exist for this run.")}</div>
+    <div class="small">No load-test results exist: the run stopped before the test started. Open the <a href="#pipeline" data-go="pipeline">Pipeline</a> tab for each stage.</div>`;
+  $("#targetCard").innerHTML = `<div class="ctitle"><span class="bi">${ic("list")}</span>Stages</div>` + st.stages.map(s => `<div class="small" style="padding:6px 0;border-top:1px solid var(--line)">${s.status === "passed" ? "✓" : s.status === "failed" ? "✕" : "…"} ${esc(s.name)}</div>`).join("");
+  $("#chartCard").classList.add("hide");
+  $("#insights").innerHTML = insightHtml([["bad", `The run stopped${bad ? ` at <b>${esc(bad.name)}</b>` : ""}.`, esc(st.error || "")]]);
+}
+let stepV = "chart";
+function stepBars() {
+  const S = R.steps.filter(s => s.count), W = 620, H = 330, L = 60, B = 54, Tp = 22, n = S.length || 1;
+  const mx = niceMax(Math.max(...S.flatMap(s => [s.p95, s.target || 0]), 1) * 1.12), gw = (W - L) / n, bw = Math.min(36, gw / 4.4), y = v => Tp + (H - Tp - B) * (1 - v / mx);
+  let g = [0, 1, 2, 3, 4].map(k => { const v = mx * k / 4; return `<line class="gl" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${ms(v)}</text>`; }).join("");
+  S.forEach((s, i) => {
+    const cx = L + gw * (i + .5), over = s.target && s.p95 > s.target;
+    [["p50", "#3b82f6"], ["p90", "#8b5cf6"], ["p95", over ? "#ef4444" : "#f59e0b"]].forEach(([k, c], j) => {
+      const x = cx + (j - 1.5) * bw * 1.15;
+      g += `<rect filter="url(#glow)" class="vbar" style="transition-delay:${(i * 3 + j) * .07}s" x="${x}" y="${y(s[k])}" width="${bw}" height="${Math.max(1, y(0) - y(s[k]))}" rx="5" fill="${c}"${tipAttr(`${s.name} ${k}: ${ms(s[k])}` + (s.target ? `\ntarget (p95) ${ms(s.target)}` : ""))}/>`;
+      if (k === "p95") g += `<text class="dot" x="${x + bw / 2}" y="${y(s[k]) - 6}" text-anchor="middle" font-weight="700" style="fill:var(--ink)">${ms(s[k])}</text>`;
+    });
+    if (s.target && s.target < mx) g += `<line x1="${cx - gw * .42}" x2="${cx + gw * .42}" y1="${y(s.target)}" y2="${y(s.target)}" stroke="var(--bad)" stroke-width="2" stroke-dasharray="5 4"/><text x="${cx + gw * .42}" y="${y(s.target) - 4}" text-anchor="end" style="fill:var(--bad)">target ${ms(s.target)}</text>`;
+    g += `<text x="${cx}" y="${H - B + 20}" text-anchor="middle" font-weight="700" style="fill:${stc(s.name, i)}">${esc(s.name)}</text><text x="${cx}" y="${H - B + 36}" text-anchor="middle" style="fill:${VC[s.verdict] || "var(--muted)"}">${s.verdict === "n/a" ? "no target" : s.verdict}</text>`;
+  });
+  $("#stepBars").innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}"><defs><filter id="glow"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>${g}</svg>
+    <div class="legend" style="justify-content:center;margin-top:4px"><span><i style="background:#3b82f6"></i>p50 (typical)</span><span><i style="background:#8b5cf6"></i>p90</span><span><i style="background:#f59e0b"></i>p95</span><span><i style="background:#ef4444"></i>p95 over target</span></div>`;
+  $("#stepTable").innerHTML = stepTableHtml();
+  seg($("#stepView"), [["chart", "Chart"], ["table", "Table"]], stepV, v => { stepV = v; $("#stepBars").style.display = v === "chart" ? "" : "none"; $("#stepTable").style.display = v === "table" ? "" : "none"; if (v === "chart") replay($("#overview")); });
+}
+const stepTableHtml = () => `<table><tr><th>Step</th><th>Requests</th><th>p50</th><th>p90</th><th>p95</th><th>Max</th><th>Target</th><th>Verdict</th><th>Failed</th></tr>` + R.steps.map(s =>
+  `<tr><td><b>${esc(s.name)}</b></td><td>${s.count}</td><td>${ms(s.p50)}</td><td>${ms(s.p90)}</td><td><b>${ms(s.p95)}</b></td><td>${ms(s.max)}</td><td>${s.target ? ms(s.target) : "–"}</td><td>${pill(s.verdict === "n/a" ? "no target" : s.verdict, VC[s.verdict] || "var(--muted)")}</td><td>${s.errors || "–"}</td></tr>`).join("") + `</table>`;
+
+/* key insights: worked out from this run's numbers */
+const insightHtml = ins => ins.slice(0, 5).map(([k, h, sub], i) => { const c = { good: ["check", "#22c55e"], bad: ["alert", "#ef4444"], warn: ["alert", "#f59e0b"], info: ["info", "#3b82f6"] }[k];
+  return `<div class="insight" style="transition-delay:${.15 + i * .12}s"><span class="ic" style="background:${c[1]};box-shadow:0 0 12px ${c[1]}">${ic(c[0])}</span><div>${h}${sub ? `<small>${sub}</small>` : ""}</div></div>`; }).join("") || `<div class="empty">Nothing to report.</div>`;
+function insights() {
+  const ins = [], add = (k, h, s) => ins.push([k, h, s]), S = R.steps.filter(s => s.count);
+  const over = S.filter(s => s.verdict === "FAIL");
+  if (R.passed) add("good", `All ${R.checks.length} checks met: every step within its target and errors at ${R.errorPct.toFixed(2)}%.`);
+  over.forEach(s => add("bad", `<b>${esc(s.name)}</b> p95 is ${ms(s.p95)}, ${Math.round((s.p95 / s.target - 1) * 100)}% over its ${ms(s.target)} target.`, `Typical time (p50) is ${ms(s.p50)}${s.p50 > s.target ? " – also over target, so the whole step is slow" : " – only the slowest requests are over"}.`));
+  R.checks.filter(c => !c.ok && !/95th/.test(c.name)).forEach(c => add("bad", `Check failed: ${esc(c.name)}.`));
+  const log = R.errorLog || [];
+  // knock-on: a check-in that fails after the same object's checkout already failed
+  const coFail = new Set(log.filter(e => e.step === "Checkout").map(e => e.object));
+  const knock = log.filter(e => e.step === "Check-in" && coFail.has(e.object)).length;
+  if (knock) add("warn", `${knock} check-in failure${knock > 1 ? "s" : ""} came after the same object's checkout had already failed.`, `Knock-on errors – fix the checkout cause first (${esc(friendly(log.find(e => e.step === "Checkout")))}).`);
+  if (log.length) { const by = {}; log.forEach(e => { const f = friendly(e); by[f] = (by[f] || 0) + 1; });
+    const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0]; add("info", `Most common error: <b>${esc(top[0])}</b> (${top[1]} of ${log.length}).`, `See the Errors tab for each request.`); }
+  else if (R.failed && (R.errors || []).length) add("info", `Most common failure: <b>${esc(R.errors[0].msg)}</b> (${R.errors[0].count}×).`);
+  if (log.length >= 2) { const bu = {}; log.forEach(e => { if (e.user) bu[e.user] = (bu[e.user] || 0) + 1; }); const tu = Object.entries(bu).sort((a, b) => b[1] - a[1])[0];
+    if (tu && tu[1] / log.length > .5 && R.users > 1) { const ud = (R.usersDetail || []).find(u => u.user === tu[0]);
+      add("warn", `${tu[1]} of ${log.length} failures come from one user: <b>${esc(tu[0])}</b>${ud ? ` (report ${esc(ud.report)})` : ""}.`, `Points at that user's test data or permissions rather than server load.`); } }
+  S.filter(s => s.count >= 20 && s.p50 && s.p95 / s.p50 >= 3).forEach(s => add("warn", `<b>${esc(s.name)}</b> times vary a lot: p95 is ${(s.p95 / s.p50).toFixed(1)}× the typical time.`, `A few slow requests – check the Over time tab for spikes.`));
+  const tl = R.timeline || [];
+  if (tl.length >= 6) { const early = Math.max(...tl.filter(t => t.minute < 3).map(t => t.p95)), rest = tl.filter(t => t.minute >= 3).map(t => t.p95).sort((a, b) => a - b), med = rest[Math.floor(rest.length / 2)];
+    if (med && early / med > 2) add("info", `Slow start: p95 in the first 3 minutes is up to ${(early / med).toFixed(1)}× the rest of the run.`, `Cold start / warm-up of the server.`); }
+  const slow = [...S].sort((a, b) => b.p95 - a.p95)[0];
+  if (slow) add("info", `Slowest step: <b>${esc(slow.name)}</b> – typical ${ms(slow.p50)}, 95 in 100 faster than ${ms(slow.p95)}.`);
+  $("#insights").innerHTML = insightHtml(ins);
+}
+function allRuns() {
+  const box = $("#allRuns"); if (RUNS.length < 2) return box.classList.add("hide");
+  box.classList.remove("hide");
+  const names = [...new Set(RUNS.flatMap(r => r.steps.map(s => s.name)))];
+  box.innerHTML = `<div class="ctitle"><span class="bi">${ic("list")}</span>All scenarios <span class="small" style="text-transform:none;letter-spacing:0;font-weight:500">· click a row to open it</span></div><div class="scroll"><table><tr><th>Scenario</th><th>Result</th><th>Users</th><th>Requests</th><th>Errors</th>${names.map(n => `<th>${esc(n)} p95</th>`).join("")}</tr>` +
+    RUNS.map((r, i) => `<tr class="go ${r === R ? "cur" : ""}" data-r="${i}"><td><b>${esc(r.title)}</b><div class="small">${esc(r.label)}</div></td><td>${pill(r.passed ? "PASSED" : "FAILED", r.passed ? "var(--good)" : "var(--bad)")}</td><td>${r.users}</td><td>${r.requests.toLocaleString()}</td><td>${r.errorPct.toFixed(2)}%</td>` +
+      names.map(n => { const s = r.steps.find(x => x.name === n); return `<td style="color:${s ? VC[s.verdict] || "inherit" : "inherit"}">${s ? ms(s.p95) : "–"}</td>`; }).join("") + `</tr>`).join("") + `</table></div>`;
+  box.onclick = e => { const tr = e.target.closest("tr.go"); if (tr) pickRun(+tr.dataset.r); };
+}
+
+/* ---------- steps ---------- */
+function steps() {
+  const S = R.steps.filter(s => s.count);
+  const mx = niceMax(Math.max(...S.flatMap(s => [s.p95, s.target || 0]), 1) * 1.08), P = v => (v / mx * 100).toFixed(2);
+  $("#spreadBox").innerHTML = S.map((s, n) => `<div class="sp-row" style="grid-template-columns:130px 1fr;margin:18px 0"><div class="lab"><b style="color:${stc(s.name, n)}">${esc(s.name)}</b><div class="small">${s.count} requests</div></div><div>
+    <div class="track"${tipAttr(`${s.name}\np50 ${ms(s.p50)} · p90 ${ms(s.p90)} · p95 ${ms(s.p95)}\navg ${ms(s.avg)} · max ${ms(s.max)}`)}>
+    <div class="rng" style="left:${P(s.p50)}%;--w:${(s.p95 - s.p50) / mx * 100}%;background:linear-gradient(90deg,${stc(s.name, n)}55,${stc(s.name, n)});transition-delay:${n * .15}s"></div>
+    <div class="tick" style="left:${P(s.p90)}%"></div><div class="p50d" style="left:${P(s.p50)}%"></div>
+    ${s.target ? `<div class="tgt" style="left:${P(s.target)}%"><span>target ${ms(s.target)}</span></div>` : ""}</div>
+    <div class="sp-v">p50 ${ms(s.p50)} · p90 ${ms(s.p90)} · <b>p95 ${ms(s.p95)}</b> · max ${ms(s.max)} ${s.verdict !== "n/a" ? pill(s.verdict, VC[s.verdict]) : ""}</div></div></div>`).join("") || `<div class="empty">No requests.</div>`;
+  $("#stepDetail").innerHTML = `<table><tr><th>Step</th><th>Requests</th><th>p50 (typical)</th><th>p90</th><th>p95</th><th>Average</th><th>Max</th><th>Target (p95)</th><th>Verdict</th><th>Failed</th></tr>` + R.steps.map(s =>
+    `<tr><td><b>${esc(s.name)}</b></td><td>${s.count}</td><td>${ms(s.p50)}</td><td>${ms(s.p90)}</td><td><b>${ms(s.p95)}</b></td><td>${ms(s.avg)}</td><td>${ms(s.max)}</td><td>${s.target ? ms(s.target) : "–"}</td><td>${pill(s.verdict === "n/a" ? "no target" : s.verdict, VC[s.verdict] || "var(--muted)")}</td><td>${s.errors || "–"}</td></tr>`).join("") + `</table>`;
+}
+
+/* ---------- over time ---------- */
+let tlS = "lin"; const tlHide = new Set();
+function drawTL() {
+  const tl = (R && R.timeline) || [];
+  if (tl.length < 2) { $("#tlChart").innerHTML = `<div class="empty">Too short for a timeline (needs at least 2 minutes).</div>`; $("#tlLegend").innerHTML = ""; return; }
+  const W = 960, H = 340, L = 66, Rr = 60, Tp = 16, B = 40, log = tlS === "log";
+  const xmax = Math.max(...tl.map(t => t.minute), 1), x = m => L + (W - L - Rr) * m / xmax;
+  const all = tl.flatMap(t => [t.p50, t.p95]).filter(v => v > 0);
+  const lo = log ? Math.max(1, Math.min(...all)) * .8 : 0, hi = log ? Math.max(...all) * 1.25 : niceMax(Math.max(...all) * 1.1);
+  const y = v => log ? Tp + (H - Tp - B) * (1 - (Math.log10(Math.max(v, lo)) - Math.log10(lo)) / (Math.log10(hi) - Math.log10(lo))) : Tp + (H - Tp - B) * (1 - v / hi);
+  const rq = Math.max(...tl.map(t => t.req), 1), yr = v => H - B - (H - Tp - B) * .45 * v / rq, bw = Math.max(3, (W - L - Rr) / (xmax + 1) * .6);
+  const ticks = log ? (() => { const t = []; for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++) for (const k of [1, 2, 5]) { const v = k * Math.pow(10, e); if (v >= lo && v <= hi) t.push(v); } return t; })() : [0, 1, 2, 3, 4, 5].map(k => hi * k / 5);
+  let g = ticks.map(v => `<line class="gl" x1="${L}" x2="${W - Rr}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${ms(v)}</text>`).join("");
+  g += `<text x="${W - Rr + 8}" y="${yr(rq) + 4}" style="fill:#22d3ee">${rq}/min</text><text x="${W - Rr + 8}" y="${yr(0) + 4}" style="fill:#22d3ee">0</text>`;
+  for (let m = 0; m <= xmax; m += Math.max(1, Math.ceil(xmax / 12))) g += `<text x="${x(m)}" y="${H - B + 18}" text-anchor="middle">${m} min</text>`;
+  g += `<g class="srv ${tlHide.has("req") ? "off" : ""}" data-k="req">` + tl.map((t, i) => `<rect class="vbar" style="transition-delay:${i * .02}s" x="${x(t.minute) - bw / 2}" y="${yr(t.req)}" width="${bw}" height="${yr(0) - yr(t.req)}" rx="3" fill="#22d3ee" opacity=".28"${tipAttr(`minute ${t.minute}\n${t.req} requests, ${t.err} failed`)}/>`).join("") + `</g>`;
+  [["p95", "#f59e0b"], ["p50", "#6366f1"]].forEach(([k, c]) => {
+    const pts = tl.filter(t => t[k] > 0), d = pts.map((t, j) => (j ? "L" : "M") + x(t.minute).toFixed(1) + " " + y(t[k]).toFixed(1)).join(" ");
+    g += `<g class="srv ${tlHide.has(k) ? "off" : ""}" data-k="${k}">` + (k === "p95" ? `<path class="area" d="${d} L${x(pts[pts.length - 1].minute)} ${H - B} L${x(pts[0].minute)} ${H - B}Z" fill="${c}"/>` : "") +
+      `<path class="ln" pathLength="1" d="${d}" stroke="${c}"/>` + pts.map(t => `<circle class="dot" cx="${x(t.minute)}" cy="${y(t[k])}" r="${t.err && k === "p95" ? 6 : 3}" fill="${t.err && k === "p95" ? "var(--bad)" : c}"${tipAttr(`minute ${t.minute}\n${t.req} requests, ${t.err} failed\np50 ${ms(t.p50)} · p95 ${ms(t.p95)}`)}/>`).join("") + `</g>`;
+  });
+  const box = $("#tlChart"); box.innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}">${g}</svg>`; replay(box);
+  $("#tlLegend").innerHTML = [["p95", "#f59e0b", "p95"], ["p50", "#6366f1", "p50 (typical)"], ["req", "#22d3ee", "Requests/min"]].map(([k, c, t]) => `<span data-k="${k}" class="${tlHide.has(k) ? "off" : ""}"><i style="background:${c}"></i>${t}</span>`).join("") + `<span style="cursor:default"><i style="background:var(--bad);border-radius:50%"></i>minute with failures</span>`;
+}
+seg($("#tlScale"), [["lin", "Linear"], ["log", "Log"]], tlS, v => { tlS = v; drawTL(); });
+$("#tlLegend").onclick = e => { const sp = e.target.closest("span[data-k]"); if (!sp) return; const k = sp.dataset.k; tlHide.has(k) ? tlHide.delete(k) : tlHide.add(k); sp.classList.toggle("off"); $$(`#tlChart g.srv[data-k="${k}"]`).forEach(g => g.classList.toggle("off")); };
+
+/* ---------- users ---------- */
+function users() {
+  const U = R.usersDetail || [];
+  if (!U.length) { $("#userBars").innerHTML = `<div class="empty">No per-user data.</div>`; $("#userTable").innerHTML = ""; return; }
+  const mx = Math.max(...U.map(u => u.p50), 1), me = Math.max(...U.map(u => u.errors), 1), avg = U.reduce((t, u) => t + u.p50, 0) / U.length;
+  $("#userBars").innerHTML = `<div class="ctitle"><span class="bi">${ic("users")}</span>Typical wait per user</div>` + U.map((u, n) => { const c = u.errors ? "#ef4444" : u.p50 > avg * 1.5 ? "#f59e0b" : "#6366f1", z = 22 + 16 * u.errors / me;
+    return `<div class="urow"${tipAttr(`${u.user}\nreport ${u.report} · ${u.objects} objects\n${u.requests} requests, ${u.errors} failed\nmedian ${ms(u.p50)}`)}><div class="lab"><b>${esc(u.user)}</b><span>report ${esc(u.report)} · ${u.objects} objects</span></div>
+      <div class="track"><div class="rng" style="left:0;--w:${u.p50 / mx * 100}%;background:linear-gradient(90deg,${c}55,${c});box-shadow:0 0 10px ${c}66;transition-delay:${n * .06}s"></div><span class="small" style="position:absolute;right:8px;top:3px">${ms(u.p50)}</span></div>
+      <div style="text-align:center">${u.errors ? `<span class="bub" style="width:${z}px;height:${z}px">${u.errors}</span>` : `<span class="small">✓</span>`}</div></div>`; }).join("") +
+    `<div class="small" style="margin-top:8px">Bar = median wait · red bubble = failed requests · amber = more than 1.5× the average user.</div>`;
+  sortable($("#userTable"), [["User", u => u.user, v => `<b>${esc(v)}</b>`], ["Report", u => +u.report || u.report, v => esc(v)], ["Objects", u => u.objects, v => v], ["Requests", u => u.requests, v => v],
+    ["Failed", u => u.errors, v => v ? `<b style="color:var(--bad)">${v}</b>` : "–"], ["Median wait", u => u.p50, ms]], U);
+}
+
+/* ---------- errors + error log ---------- */
+function errors() {
+  const log = R.errorLog || [], box = $("#logBox");
+  if (!log.length) {
+    $("#errBox").innerHTML = R.failed ? `<table><tr><th>Failure message</th><th>Count</th></tr>` + (R.errors || []).map(e => `<tr><td>${esc(e.msg)}</td><td><b>${e.count}</b></td></tr>`).join("") + `</table>` : `<div class="empty">✓ No failed requests.</div>`;
+    $(".logtools").style.display = "none"; $("#logCount").textContent = "";
+    box.innerHTML = `<div class="empty">${R.failed ? "This run was made before the error log was recorded, so only the counts above are available. Run it again to get every failed request with its full server message." : "✓ No failed requests – nothing to log."}</div>`;
+    return;
+  }
+  $(".logtools").style.display = "";
+  log.forEach(e => { e.friendly = friendly(e); e.key = e.code || e.friendly; });
+  const stepsN = [...new Set(log.map(e => e.step))], types = {};
+  log.forEach(e => { const t = types[e.key] = types[e.key] || { text: e.friendly, code: e.code, by: {}, n: 0 }; t.by[e.step] = (t.by[e.step] || 0) + 1; t.n++; });
+  const keys = Object.keys(types).sort((a, b) => types[b].n - types[a].n), mx = types[keys[0]].n;
+  $("#errBox").innerHTML = `<table><tr><th>Error</th>${stepsN.map(s => `<th style="text-align:center">${esc(s)}</th>`).join("")}<th style="width:30%">Total</th></tr>` +
+    keys.map(k => { const t = types[k]; return `<tr class="pick" data-k="${esc(k)}"${tipAttr("Show these requests in the error log")}><td><b>${esc(t.text)}</b><div class="small">${esc(t.code || "")}</div></td>` +
+      stepsN.map(s => `<td style="text-align:center">${t.by[s] ? `<span class="bub" style="width:${22 + 14 * t.by[s] / mx}px;height:${22 + 14 * t.by[s] / mx}px">${t.by[s]}</span>` : `<span class="small">–</span>`}</td>`).join("") +
+      `<td><div class="gauge" style="margin:0"><div class="gt"><div class="gf" style="--w:${t.n / mx * 100}%;background:linear-gradient(90deg,#ef444466,#ef4444)"></div></div></div><b>${t.n}</b> <span class="small">${(t.n / log.length * 100).toFixed(0)}%</span></td></tr>`; }).join("") +
+    `<tr><td><b>Total failed</b></td><td colspan="${stepsN.length + 1}"><b>${R.failed}</b> <span class="small">of ${R.requests.toLocaleString()} requests (${R.errorPct.toFixed(2)}%)</span></td></tr></table>`;
+  const opt = (sel, all, items) => sel.innerHTML = `<option value="">${all}</option>` + items.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("");
+  opt($("#fStep"), "All steps", stepsN.map(v => [v, v]));
+  opt($("#fCode"), "All error types", keys.map(k => [k, types[k].text]));
+  opt($("#fUser"), "All users", [...new Set(log.map(e => e.user).filter(Boolean))].map(v => [v, v]));
+  $("#fText").value = "";
+  const hhmmss = t => new Date(t).toLocaleTimeString([], { hour12: false }), mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  let rows = log;
+  function render() {
+    const fst = $("#fStep").value, fc = $("#fCode").value, fu = $("#fUser").value, q = $("#fText").value.trim().toLowerCase();
+    rows = log.filter(e => (!fst || e.step === fst) && (!fc || e.key === fc) && (!fu || e.user === fu) && (!q || [e.message, e.token, e.object, e.user, e.report, e.api, e.code].join(" ").toLowerCase().includes(q)));
+    $$("#errBox tr.pick").forEach(tr => tr.classList.toggle("sel", tr.dataset.k === fc));
+    $("#logCount").textContent = `· ${rows.length} of ${log.length} failed requests` + (R.failed > log.length ? ` (first ${log.length} kept – error_log.csv has all ${R.failed})` : "");
+    box.innerHTML = rows.length ? `<table class="log"><tr><th>Time</th><th>Step</th><th>User</th><th>Report</th><th>Object</th><th>HTTP</th><th>Took</th><th>Error</th></tr>` +
+      rows.slice(0, 400).map(e => `<tr class="r"><td>${hhmmss(e.time)}<div class="small">+${mmss(e.sec)} into run</div></td><td>${esc(e.step)}</td><td>${esc(e.user)}</td><td>${esc(e.report)}</td><td>${esc(e.object)}</td>
+        <td><span class="http">${esc(e.http)}</span></td><td>${ms(e.ms)}</td><td class="msg"><b>${esc(e.friendly)}</b>${e.token ? `<div class="tok">token ${esc(e.token)}</div>` : ""}<div class="full">${esc(e.message)}\n\nAPI: ${esc(e.api)}</div></td></tr>`).join("") +
+      `</table>` + (rows.length > 400 ? `<div class="small" style="padding:10px">Showing the first 400 – narrow the filters or download the CSV.</div>` : "") + `<div class="small" style="padding:8px 2px">Click a row to see the full server message and API.</div>`
+      : `<div class="empty">No failed request matches these filters.</div>`;
+  }
+  ["#fStep", "#fCode", "#fUser"].forEach(id => $(id).onchange = render); $("#fText").oninput = render;
+  box.onclick = e => { const tr = e.target.closest("tr.r"); if (tr) tr.classList.toggle("open"); };
+  $("#errBox").onclick = e => { const tr = e.target.closest("tr.pick"); if (!tr) return; $("#fCode").value = $("#fCode").value === tr.dataset.k ? "" : tr.dataset.k; render(); box.scrollIntoView({ block: "nearest", behavior: "smooth" }); };
+  $("#logCsv").onclick = () => { const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const txt = "﻿" + "time,sec,step,user,report,object,http,ms,code,token,api,message\n" + rows.map(e => [new Date(e.time).toISOString(), e.sec, e.step, e.user, e.report, e.object, e.http, e.ms, e.code, e.token, e.api, e.message].map(q).join(",")).join("\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type: "text/csv" })); a.download = "error_log.csv"; a.click(); };
+  render();
+}
+
+/* ---------- pipeline (stages, error, what the test user could see) ---------- */
+function pipeline() {
+  if (!ST) return;
+  const stg = ST.stages || [], mx = Math.max(...stg.map(s => s.seconds || 0), 1), C = { passed: ["#22c55e", "check"], failed: ["#ef4444", "x"], running: ["#f59e0b", "dots"] };
+  $("#pipeLead").innerHTML = [ST.mode && esc(ST.mode), ST.users && `${ST.users} users`, ST.server && wbr(ST.server), ST.finishedAt && `finished ${esc(String(ST.finishedAt).slice(0, 19).replace("T", " "))}`,
+    `total ${Math.round(stg.reduce((t, s) => t + (s.seconds || 0), 0))} s`].filter(Boolean).join(" · ");
+  $("#pipeErr").innerHTML = ST.error ? `<div class="errline"><b>Run stopped:</b> ${esc(ST.error)}</div>` : "";
+  $("#stages").innerHTML = `<div class="ctitle"><span class="bi">${ic("list")}</span>Stages <span class="winner" style="${ST.success ? "" : "border-color:rgba(239,68,68,.7);color:#f87171;background:rgba(239,68,68,.12)"}">${ST.success ? "succeeded ✓" : "FAILED ✕"}</span></div>` +
+    stg.map((s, n) => { const [c, i] = C[s.status] || ["#64748b", "dots"];
+      return `<div class="stage" style="transition-delay:${n * .1}s"><div class="sdot ${s.status === "failed" ? "pulse" : ""}" style="background:${c};box-shadow:0 0 12px ${c}">${ic(i)}</div>
+        <div><b>${esc(s.name)}</b>${s.message ? `<div class="small" style="color:${s.status === "failed" ? "var(--bad)" : "var(--sub)"}">${esc(s.message)}</div>` : ""}<div class="sbar"><i style="--w:${(s.seconds || 0) / mx * 100}%;background:${c}"></i></div></div>
+        <div class="ssec">${s.seconds ?? "–"} s<div class="small" style="font-weight:500">${esc(s.status)}</div></div></div>`; }).join("");
+  if (VIS.length) {
+    const n = v => Math.max(+v || 0, 0), admin = VIS.reduce((t, r) => t + n(r.Admin), 0), user = VIS.reduce((t, r) => t + n(r.User), 0), bad = VIS.filter(r => n(r.Admin) > 0 && r.Admin !== r.User);
+    $("#visBox").classList.remove("hide");
+    $("#visBox").innerHTML = `<div class="ctitle"><span class="bi">${ic("users")}</span>What the test user can see</div>
+      <div class="chips"><span class="chip blu">Administrator sees ${admin.toLocaleString()} Word/Excel objects in ${VIS.filter(r => n(r.Admin) > 0).length} of ${VIS.length} reports</span><span class="chip vio">test user sees ${user.toLocaleString()}</span>
+      <span class="chip ${bad.length ? "bad" : "good"}">${bad.length ? bad.length + " report(s) differ" : "same on every report ✓"}</span></div>` +
+      (bad.length ? `<div class="scroll" style="margin-top:12px"><table><tr><th>Report</th><th>Administrator</th><th>Test user</th></tr>${bad.slice(0, 40).map(r => `<tr><td>${esc(r.ReportId)}</td><td>${esc(r.Admin)}</td><td style="color:var(--bad)">${esc(r.User)}</td></tr>`).join("")}</table></div>` : "");
+  }
+}
+
+/* ---------- render, run picker ---------- */
+function renderAll() { header(); overview(); if (R) { steps(); drawTL(); users(); errors(); } badges(); }
+function pickRun(i) { R = RUNS[i]; $$("#runPick button").forEach((b, j) => b.classList.toggle("on", j === i)); renderAll(); const p = panels.find(x => x.classList.contains("on")); if (p) { p.classList.remove("in"); requestAnimationFrame(() => requestAnimationFrame(() => show(p))); } }
+if (RUNS.length > 1) { $("#pickBox").classList.remove("hide"); seg($("#runPick"), RUNS.map((r, i) => [String(i), `${i + 1}. ${esc(r.label || r.title)}` + (RUNS.filter(x => x.label === r.label).length > 1 && r.start ? ` · ${new Date(r.start).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""), r.title]), "0", v => pickRun(+v)); }
+// tabs that have nothing to show are removed
+if (!ST) { $('a[href="#pipeline"]').remove(); $("#pipeline").remove(); }
+if (!R) ["steps", "timeline", "users", "errors"].forEach(id => { $(`a[href="#${id}"]`).remove(); $("#" + id).remove(); });
+
+/* ---------- reveal, count-up, tooltip, theme, download ---------- */
+function countUp(el) { const to = +el.dataset.to, f = el.dataset.f, t0 = performance.now();
+  const put = v => el.textContent = f === "loc" ? Math.round(v).toLocaleString() : f === "int" ? Math.round(v) : v.toFixed(1);
+  put(to);
+  requestAnimationFrame(function st(t) { const p = Math.max(0, Math.min(1, (t - t0) / 1300)); put(to * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(st); }); }
+function show(el) { if (el.classList.contains("in")) return; el.classList.add("in"); el.querySelectorAll(".cu").forEach(countUp); el.querySelectorAll("#tlChart").forEach(replay); }
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting || e.boundingClientRect.top < 0) { show(e.target); io.unobserve(e.target); } }), { threshold: .12 });
+addEventListener("beforeprint", () => $$(".reveal,#tlChart").forEach(el => el.classList.add("in")));
+const tip = $("#tip");
+document.addEventListener("mousemove", e => { const t = e.target.closest("[data-tip]"); if (!t) { tip.style.opacity = 0; return; }
+  tip.textContent = t.dataset.tip; tip.style.opacity = 1; const w = tip.offsetWidth; tip.style.left = Math.min(e.clientX + 14, innerWidth - w - 8) + "px"; tip.style.top = (e.clientY + 16) + "px"; });
+const root = document.documentElement;
+const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } } };
+root.dataset.theme = store.get("cmpTheme") || "dark";
+$("#theme").onclick = () => { root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark"; store.set("cmpTheme", root.dataset.theme); };
+$("#dl").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(D, null, 1)], { type: "application/json" })); a.download = isDash ? "dashboard.json" : "results.json"; a.click(); };
+
+/* ---------- tabs: one at a time ---------- */
+const panels = $$("section.panel"), links = $$("nav.tabs a");
+function badges() {
+  links.forEach(a => { a.querySelector(".n") && a.querySelector(".n").remove(); const id = a.getAttribute("href").slice(1);
+    const b = id === "errors" && R ? [R.failed, R.failed > 0] : id === "steps" && R ? (() => { const o = R.steps.filter(s => s.verdict === "FAIL").length; return o ? [o, true] : [R.steps.length, false]; })()
+      : id === "users" && R ? [R.users, false] : id === "pipeline" && ST ? (() => { const f = (ST.stages || []).filter(s => s.status === "failed").length; return f ? [f, true] : null; })() : null;
+    if (b) a.insertAdjacentHTML("beforeend", `<span class="n ${b[1] ? "bad" : ""}">${b[0]}</span>`); });
+}
+pipeline();
+renderAll();
+panels.forEach(p => p.insertAdjacentHTML("beforeend", `<div class="tabhint">← → keys switch tabs</div>`));
+function openTab(id, push) {
+  const p = panels.find(x => x.id === id) || panels[0];
+  panels.forEach(x => x.classList.toggle("on", x === p));
+  links.forEach(a => { const on = a.getAttribute("href") === "#" + p.id; a.classList.toggle("on", on); a.setAttribute("aria-selected", on); if (on) a.scrollIntoView({ block: "nearest", inline: "nearest" }); });
+  p.classList.remove("in"); p.querySelectorAll("#tlChart").forEach(c => c.classList.remove("in"));
+  requestAnimationFrame(() => requestAnimationFrame(() => show(p)));
+  if (push) try { history.replaceState(null, "", "#" + p.id); } catch (e) { }
+  $("#main").scrollTop = 0;
+}
+$("nav.tabs").onclick = e => { const a = e.target.closest("a"); if (!a) return; e.preventDefault(); openTab(a.getAttribute("href").slice(1), true); };
+document.addEventListener("click", e => { const a = e.target.closest && e.target.closest("[data-go]"); if (!a) return; e.preventDefault(); openTab(a.dataset.go, true); });
+addEventListener("keydown", e => { if ((e.target.closest && e.target.closest("input,textarea,select")) || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+  const i = panels.findIndex(p => p.classList.contains("on")); openTab(panels[(i + (e.key === "ArrowRight" ? 1 : panels.length - 1)) % panels.length].id, true); });
+openTab(location.hash.slice(1) || (R ? "overview" : "overview"), false);
+</script>
+</body>
+</html>

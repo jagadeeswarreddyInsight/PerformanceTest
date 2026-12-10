@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CDM server performance comparison</title>
+<style>
+/*__THEME__*/
+</style>
+</head>
+<body>
+<header class="hero">
+  <svg class="wave" viewBox="0 0 1440 240" preserveAspectRatio="none" aria-hidden="true"><defs>
+    <linearGradient id="wv1" x1="0" x2="1"><stop offset="0" stop-color="#6366f1" stop-opacity="0"/><stop offset=".5" stop-color="#818cf8" stop-opacity=".55"/><stop offset="1" stop-color="#c084fc" stop-opacity=".2"/></linearGradient>
+    <linearGradient id="wv2" x1="0" x2="1"><stop offset="0" stop-color="#0ea5e9" stop-opacity="0"/><stop offset=".6" stop-color="#38bdf8" stop-opacity=".45"/><stop offset="1" stop-color="#6366f1" stop-opacity=".1"/></linearGradient></defs>
+    <path d="M-80 150 C 240 60, 520 220, 820 120 S 1300 40, 1520 110" fill="none" stroke="url(#wv1)" stroke-width="3"/>
+    <path d="M-80 170 C 260 90, 560 240, 860 140 S 1320 70, 1520 140" fill="none" stroke="url(#wv2)" stroke-width="2"/>
+    <path d="M-80 190 C 280 120, 600 250, 900 160 S 1340 100, 1520 170" fill="none" stroke="url(#wv1)" stroke-width="1.2" opacity=".7"/></svg>
+  <div class="wrap">
+  <div class="top">
+    <div class="crumb"><span class="brand"></span>CDM PERFORMANCE <span class="sep">›</span> <span>SERVER COMPARISON</span></div>
+    <nav class="tabs" role="tablist"><div class="tabbar">
+      <a href="#overview" role="tab" data-i="grid">Overview</a><a href="#ranking" role="tab" data-i="trophy">Ranking</a><a href="#trend" role="tab" data-i="trend">Trend</a><a href="#heat" role="tab" data-i="pin">Change map</a>
+      <a href="#spread" role="tab" data-i="spread">Spread</a><a href="#timeline" role="tab" data-i="clock">Over time</a><a href="#errors" role="tab" data-i="alert">Errors</a><a href="#details" role="tab" data-i="list">Details</a>
+    </div></nav>
+    <div class="btns"><button class="btn" id="theme"><span class="bi" data-i="sun"></span>Theme</button><button class="btn" id="dl"><span class="bi" data-i="bars"></span>Data</button></div>
+  </div>
+  <div class="titlerow">
+    <svg class="logo" viewBox="0 0 120 90" aria-hidden="true"><defs><linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#6366f1"/></linearGradient><linearGradient id="lg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#f97316"/></linearGradient></defs>
+      <g transform="rotate(-8 55 45)"><rect x="10" y="12" width="84" height="56" rx="8" fill="rgba(30,41,99,.85)" stroke="url(#lg1)" stroke-width="4"/><polyline points="24,54 42,40 54,48 78,26" fill="none" stroke="#7dd3fc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><polygon points="80,20 84,32 72,28" fill="#7dd3fc"/></g>
+      <circle cx="96" cy="66" r="17" fill="url(#lg2)"/><polygon points="98,53 88,69 96,69 93,80 104,63 96,63" fill="#fff"/></svg>
+    <div><h1 id="title">Which server <span class="grad">performs best?</span></h1><div class="meta" id="meta"></div></div>
+  </div>
+</div></header>
+<main id="main"><div class="wrap">
+  <section id="overview" class="reveal panel" role="tabpanel">
+    <div class="kpis" id="kpis"></div>
+    <div class="cards"><div class="card glow-green" id="bestCard"></div><div class="card glow-purple" id="verdictCard"></div></div>
+    <div class="row2">
+      <div class="card glow-blue"><div class="chartbar"><div class="ctitle"><span class="bi" data-i="bars"></span>Score per server (oldest → newest)</div>
+        <div class="seg" id="scoreView"></div></div><div id="miniBars"></div><div id="miniTable" style="display:none"></div>
+        <div style="text-align:right;margin-top:6px"><a href="#ranking" class="small" data-go="ranking">Full ranking →</a></div></div>
+      <div class="card glow-purple"><div class="ctitle"><span class="bi" data-i="bulb" style="color:#facc15"></span>Key insights</div><div id="insights"></div></div>
+    </div>
+  </section>
+  <section id="ranking" class="reveal panel" role="tabpanel"><h2>Ranking</h2><p class="lead">Each server scored out of 100: 50% p95 per step, 20% p50 per step (each compared with the fastest server), 15% throughput, 15% error rate.</p><div class="lb" id="lb"></div></section>
+
+  <section id="trend" class="reveal panel" role="tabpanel"><h2>Trend across versions</h2><p class="lead">Response time per step from the oldest to the newest server. A pulsing point means that step got slower than the baseline by more than the threshold.</p>
+    <div class="card"><div class="chartbar"><div class="seg" id="trendMetric"></div><div class="legend" id="trendLegend"></div></div><div id="trendChart"></div></div></section>
+
+  <section id="heat" class="reveal panel" role="tabpanel"><h2>Change map</h2><p class="lead">Every measure against the baseline. Red is slower, green is faster; the darker the colour, the bigger the change.</p>
+    <div class="card scroll" id="heatmap"></div></section>
+
+  <section id="spread" class="reveal panel" role="tabpanel"><h2>Response spread per step</h2><p class="lead">Bar runs from p50 (typical request, ○) to p95 (slowest 5% start), with a tick at p90. A long bar means unstable response times. Red dashed line = target.</p>
+    <div class="spread" id="spreadBox"></div></section>
+
+  <section id="timeline" class="reveal panel" role="tabpanel"><h2>Over time</h2><p class="lead">Minute by minute during each run. The shaded start is the warm-up, which is left out of the steady-state figure. Click a server in the legend to hide it.</p>
+    <div class="card"><div class="chartbar"><div class="seg" id="tlMetric"></div><div class="seg" id="tlScale"></div><div class="legend" id="tlLegend"></div></div><div id="tlChart"></div></div></section>
+
+  <section id="errors" class="reveal panel" role="tabpanel"><h2>Errors by type</h2><p class="lead">Failed requests grouped by the server's error code. Click a row to see those requests in the error log below.</p><div class="card scroll" id="errBox"></div>
+    <div class="card glow-purple" style="margin-top:20px"><div class="chartbar"><div class="ctitle"><span class="bi" data-i="doc"></span>Error log <span class="small" id="logCount" style="text-transform:none;letter-spacing:0;font-weight:500"></span></div>
+      <div class="logtools"><select id="fServer"></select><select id="fStep"></select><select id="fCode"></select><input id="fText" type="search" placeholder="Search message, token, object…"><button class="btn" id="logCsv"><span class="bi" data-i="doc"></span>CSV</button></div></div>
+      <div class="scroll" id="logBox"></div></div></section>
+
+  <section id="details" class="reveal panel" role="tabpanel"><h2>All numbers</h2><p class="lead">Click a column to sort. Open a server's own dashboard for its full run detail.</p>
+    <div class="card scroll" id="detailBox"></div>
+    <details><summary>How the verdicts are worked out</summary><div class="note" id="method"></div></details></section>
+</div></main>
+<div id="tip"></div>
+<script>
+const D = __DATA__;
+const SC = ["#2563eb","#16a34a","#d97706","#9333ea","#dc2626","#0891b2","#64748b","#db2777","#65a30d","#7c3aed"];
+const STC = ["#6366f1","#06b6d4","#f59e0b","#ec4899","#10b981","#8b5cf6"];
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ms = v => v == null || isNaN(v) ? "–" : (Math.abs(v) >= 1000 ? (v / 1000).toFixed(2) + " s" : Math.round(v) + " ms");
+const pct = d => d == null ? "" : (d > 0 ? "+" : "") + d.toFixed(0) + "%";
+const T = D.threshold, S = D.servers, OK = S.filter(s => s.ok), base = S.find(s => s.i === D.baseline);
+const col = s => SC[s.i % SC.length];
+const STATUS = {baseline:["Baseline","var(--blue)"], ok:["No regression","var(--good)"], faster:["Faster","var(--good)"],
+  weak:["Slower tail – likely noise","var(--warn)"], regressed:["Regression","var(--bad)"], failed:["Did not finish","var(--muted)"]};
+const cls = d => d == null ? "" : d > T ? "bad" : d < -T ? "good" : d > T / 2 ? "warn" : "";
+const tipAttr = t => ` data-tip="${esc(t)}"`;
+const wbr = s => esc(s).replace(/([\/.])/g, "$1<wbr>");   // let long host names break at / and . instead of mid-word
+// SVG axis label: the full server name, split over two lines at / or . when it does not fit the column (cut only if still too long)
+function svgName(s, x, y, colW) {
+  const max = Math.max(8, Math.floor(colW / 6.3)), lab = s.label;
+  let l1 = lab, l2 = "";
+  if (lab.length > max) {
+    let cut = -1; for (let i = Math.min(max, lab.length - 1); i > 4; i--) if ("/.".includes(lab[i])) { cut = i + 1; break; }
+    if (cut < 0) cut = max;
+    l1 = lab.slice(0, cut); l2 = lab.slice(cut);
+    if (l2.length > max) l2 = l2.slice(0, max - 1) + "…";
+  }
+  return `<text x="${x}" y="${y}" text-anchor="middle"${tipAttr(lab + "\n" + s.server)}><tspan x="${x}">${esc(l1)}</tspan>${l2 ? `<tspan x="${x}" dy="13">${esc(l2)}</tspan>` : ""}</text>`;
+}
+const short = s => s.label.length > 26 ? s.label.slice(0, 25) + "…" : s.label;
+/* line icons (24x24, stroke = currentColor) */
+const ICON = {
+  grid: '<rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="18" height="4" rx="1"/><rect x="3" y="16" width="18" height="4" rx="1"/>',
+  trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
+  trend: '<path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/>', trenddown: '<path d="m3 7 6 6 4-4 8 8"/><path d="M15 17h6v-6"/>',
+  pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/>',
+  spread: '<path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  alert: '<path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4M12 17h.01"/>', list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  bars: '<path d="M5 20V10M12 20V4M19 20v-7"/>', bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>',
+  server: '<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/>',
+  rocket: '<path d="M5 15c-1.5 1.5-2 5-2 5s3.5-.5 5-2M9 15l-3-3c1-3 4.5-8 13-9-1 8.5-6 12-9 13l-1-1Z"/><circle cx="15" cy="9" r="1.5"/>',
+  up: '<path d="M7 17 17 7M9 7h8v8"/>', check: '<path d="m5 12 5 5 9-10"/>', star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9L12 3Z"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>', doc: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>', link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'
+};
+const ic = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ""}</svg>`;
+$$(".bi[data-i]").forEach(e => e.innerHTML = ic(e.dataset.i));
+$$("nav.tabs a[data-i]").forEach(a => a.insertAdjacentHTML("afterbegin", `<span class="ti">${ic(a.dataset.i)}</span>`));
+
+/* ---------- header ---------- */
+const m = D.meta || {};
+$("#meta").innerHTML = [m.title && `<b>${esc(m.title)}</b>`, `${S.length} server${S.length > 1 ? "s" : ""}`, m.rampSec != null && `ramp ${m.rampSec}s`,
+  m.holdSec ? `hold ${m.holdSec}s` : null, D.reports.length && `${D.reports.length} report${D.reports.length > 1 ? "s" : ""} (same on every server)`,
+  `threshold +${T}% on p95`, `generated ${esc(D.generated)}`].filter(Boolean).join(" · ");
+
+/* ---------- best host ---------- */
+(function () {
+  const b = S.find(s => s.i === D.best);
+  if (!b) { $("#bestCard").innerHTML = `<div class="empty">No server produced results.</div>`; return; }
+  const runner = OK.filter(s => s !== b).sort((x, y) => y.score - x.score)[0];
+  $("#bestCard").innerHTML = `<div class="ctitle"><span class="trophy" style="font-size:28px">🏆</span>Best performing host${OK.length > 1 ? `<span class="winner">Overall winner 🏅</span>` : ""}</div>
+   <div class="best" style="margin-top:8px"><div class="ringbox" style="position:relative"><span class="crown">👑</span><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" fill="none" stroke="var(--grid)" stroke-width="12"/>
+   <circle class="ring" cx="60" cy="60" r="50" fill="none" stroke="url(#rg)" stroke-width="12" stroke-linecap="round" pathLength="100" style="--off:${100 - b.score}"/>
+   <defs><linearGradient id="rg"><stop offset="0" stop-color="#22c55e"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs></svg>
+   <div class="ringtxt"><b class="cu" data-to="${b.score}" data-f="int">0</b><span>score / 100</span></div></div>
+   <div style="min-width:0"><div class="big">${wbr(b.label)}</div><div class="small" style="display:flex;gap:6px;align-items:center"><span class="bi" style="width:15px;height:15px">${ic("link")}</span>${esc(b.server)}</div>
+   <div class="chips">${b.fastestOn.length ? `<span class="chip good">fastest on ${b.fastestOn.length} of ${D.steps.length} steps</span>` : ""}
+   <span class="chip blu">${b.errorPct.toFixed(2)}% errors</span><span class="chip vio">${Math.round(b.throughput)} req/min</span>
+   <span class="chip ${b.passed ? "good" : "bad"}"${tipAttr((b.checks || []).map(c => (c.ok ? "✓ " : "✕ ") + c.name).join("\n"))}>targets ${b.passed ? "met" : "missed"}</span></div>
+   ${runner ? `<div class="small" style="margin-top:12px;display:flex;gap:6px;align-items:center"><span class="bi" style="width:16px;height:16px;color:#60a5fa">${ic("info")}</span>Ahead of ${esc(runner.label)} by ${(b.score - runner.score).toFixed(1)} points.</div>` : ""}</div></div>`;
+})();
+
+/* ---------- verdict + version chain ---------- */
+(function () {
+  const fb = D.firstBad && S.find(s => s.i === D.firstBad.i);
+  let k = "", h = "", p = "";
+  if (!OK.length) { k = "bad"; h = "No server finished"; p = "See the details table for the reason per server."; }
+  else if (fb && D.firstBad.strong) {
+    k = "bad"; h = `Performance went down at ${esc(fb.label)}`;
+    p = fb.flags.filter(f => f.strong).map(f => `<span class="chip bad">${esc(f.what)} ${f.delta != null ? pct(f.delta) : ""}</span>`).join(" ") + `<div class="small" style="margin-top:6px">Compared with the baseline ${esc(base.label)}. Typical times rose too, so this is a real slowdown, not a few slow requests.</div>`;
+  } else if (fb) {
+    k = "warn"; h = `No confirmed regression – ${esc(fb.label)} has a slower tail`;
+    p = fb.flags.map(f => `<span class="chip warn">${esc(f.what)} ${f.delta != null ? pct(f.delta) : ""}</span>`).join(" ") + `<div class="small" style="margin-top:6px">Only the slowest few requests moved; typical times (p50) are about the same (${esc(fb.flags[0].why)}). This is most likely run-to-run noise – run again to confirm.</div>`;
+  } else { k = ""; h = OK.length > 1 ? `No regression across ${OK.length} servers` : "Only one server has results"; p = `<div class="small">Every step is within +${T}% of the baseline on p95.</div>`; }
+  const failed = S.filter(s => !s.ok);
+  if (failed.length) p += `<div class="small" style="margin-top:6px;color:var(--bad)">${failed.length} server(s) did not finish: ${failed.map(s => esc(s.label)).join(", ")}</div>`;
+  let chain = "";
+  S.forEach((s, n) => {
+    const [st, c] = STATUS[s.status];
+    if (n) { const d = s.worstPrev; chain += `<div class="arrow"><span style="color:${d == null ? "var(--muted)" : d > T ? "var(--bad)" : d < -T ? "var(--good)" : "var(--sub)"}"${tipAttr("Biggest p95 change on any step versus the server before it")}>${d == null ? "" : pct(d)}</span></div>`; }
+    const pu = fb && fb.i === s.i ? (D.firstBad.strong ? "pulse" : "pulsew") : "";
+    chain += `<div class="node" style="transition-delay:${n * 120}ms"${tipAttr(s.label + "\n" + s.server + "\n" + st + (s.ok ? "\nscore " + s.score : "\n" + s.error))}>
+      <div class="dotn ${pu}" style="background:${c}">${s.ok ? (s.status === "failed" ? "✕" : n + 1) : "✕"}</div><div class="nl">${wbr(s.label)}</div><div class="ns" style="color:${c}">${st}</div></div>`;
+  });
+  $("#verdictCard").innerHTML = `<div class="ctitle"><span class="bi" style="color:#60a5fa">${ic("trend")}</span>Where did performance go down?</div><div class="verdict ${k}"><h3>${h}</h3>${p}</div>
+    <div class="eyebrow">Version path (oldest → newest)${S.length > 6 ? " · hover a step for its name" : ""}</div><div class="chain ${S.length > 6 ? "compact" : ""}">${chain}</div>`;
+})();
+
+/* ---------- overview: summary tiles + score per server ---------- */
+(function () {
+  const reg = OK.filter(s => s.status === "regressed").length, weak = OK.filter(s => s.status === "weak").length, failed = S.length - OK.length;
+  const b = S.find(s => s.i === D.best), fb = D.firstBad && S.find(s => s.i === D.firstBad.i);
+  const worst = OK.filter(s => s !== base).map(s => ({ s, d: Math.max(...Object.values(s.vsBase).map(v => v.p95 ?? -999)) })).sort((x, y) => y.d - x.d)[0];
+  const tiles = [
+    ["Servers tested", `${OK.length}<span class="small"> / ${S.length}</span>`, failed ? `${failed} did not finish` : "all finished", failed ? "bad" : ""],
+    ["Best host", b ? wbr(b.label) : "–", b ? `score ${b.score}` : "", "good", b ? b.label + "\n" + b.server : ""],
+    ["Regressions", reg, weak ? `+ ${weak} likely noise` : reg ? "confirmed slowdowns" : "none found", reg ? "bad" : weak ? "warn" : "good"],
+    ["First went down at", fb ? wbr(fb.label) : "–", fb ? (D.firstBad.strong ? "confirmed" : "likely noise") : "no slowdown", fb ? (D.firstBad.strong ? "bad" : "warn") : "good", fb ? fb.label + "\n" + fb.server : ""],
+    ["Biggest p95 change", worst && worst.d > -999 ? pct(worst.d) : "–", worst ? wbr(worst.s.label) : "vs baseline", worst && worst.d > T ? "bad" : worst && worst.d < -T ? "good" : ""],
+    ["Failed requests", OK.reduce((t, s) => t + (s.failed || 0), 0), `of ${OK.reduce((t, s) => t + (s.requests || 0), 0).toLocaleString()} requests`, ""],
+  ];
+  // tiles with a 5th item hold a server name: full name, smaller font, wraps at / and . (never cut off); hover shows the URL
+  // per tile: glow colour, icon, corner badge (icon, colour)
+  const wd = worst && worst.d > -999 ? worst.d : 0;
+  const look = [
+    ["#3b82f6", "server", failed ? ["x", "#ef4444"] : ["check", "#22c55e"]],
+    ["#22c55e", "trophy", ["star", "#22c55e"]],
+    [reg ? "#ef4444" : "#f59e0b", "bars", reg ? ["alert", "#ef4444"] : weak ? ["info", "#f59e0b"] : ["check", "#22c55e"]],
+    ["#6366f1", "rocket", ["clock", "#6366f1"]],
+    [wd > T ? "#e11d48" : wd < -T ? "#22c55e" : "#f59e0b", wd >= 0 ? "up" : "trenddown", [wd >= 0 ? "up" : "trenddown", wd > T ? "#e11d48" : "#22c55e"]],
+    ["#3b82f6", "list", ["doc", "#3b82f6"]],
+  ];
+  const kwave = `<svg class="kw" viewBox="0 0 200 40" preserveAspectRatio="none"><path d="M0 28 C40 12 70 38 110 24 S170 8 200 22 V40 H0Z" fill="var(--k)" opacity=".28"/><path d="M0 31 C50 20 80 40 120 29 S175 16 200 27" fill="none" stroke="var(--k)" stroke-width="1.6"/></svg>`;
+  $("#kpis").innerHTML = tiles.map(([k, v, d, c, name], n) => { const [kc, icn, [cn, cc]] = look[n];
+    return `<div class="kpi" style="--k:${kc};transition-delay:${n * 70}ms"${name ? tipAttr(name) : ""}><div class="eyebrow"><span class="bi">${ic(icn)}</span>${k}</div>
+      <div class="v ${c}${name ? " txt" : ""}">${v}</div><div class="d">${d}</div><span class="corner" style="background:${cc};box-shadow:0 0 14px ${cc}">${ic(cn)}</span>${kwave}</div>`; }).join("");
+  // vertical score bars in version order: shows at a glance where the score dropped
+  const W = 620, H = 330, L = 36, B = 62, Tp = 22, n = S.length, bw = Math.min(70, (W - L) / n * .6);
+  const x = i => L + (i + .5) * (W - L) / n, y = v => Tp + (H - Tp - B) * (1 - v / 100);
+  let g = [0, 25, 50, 75, 100].map(v => `<line class="gl" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join("");
+  S.forEach((s, i) => {
+    const c = STATUS[s.status][1];
+    g += s.ok ? `<rect class="vbar" style="transition-delay:${i * .08}s" x="${x(i) - bw / 2}" y="${y(s.score)}" width="${bw}" height="${y(0) - y(s.score)}" rx="6" fill="${col(s)}"${tipAttr(`${s.label}\nscore ${s.score} · rank #${s.rank}\n${STATUS[s.status][0]}`)}/><text x="${x(i)}" y="${y(s.score) - 6}" text-anchor="middle" font-weight="700" style="fill:var(--ink)">${s.score.toFixed(0)}</text>`
+      : `<text x="${x(i)}" y="${y(10)}" text-anchor="middle" font-size="20" style="fill:var(--muted)"${tipAttr(s.label + ": did not finish\n" + s.error)}>✕</text>`;
+    g += `<text x="${x(i)}" y="${H - B + 18}" text-anchor="middle" font-weight="600" style="fill:${c}">#${i + 1}</text>` + svgName(s, x(i), H - B + 33, (W - L) / n);
+  });
+  $("#miniBars").innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}"><defs><filter id="glow"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>${g.replace(/<rect class="vbar"/g, '<rect filter="url(#glow)" class="vbar"')}</svg>`;
+  // same numbers as a table
+  $("#miniTable").innerHTML = `<table><tr><th>#</th><th>Server</th><th>Score</th><th>Rank</th><th>Status</th></tr>` + S.map((s, i) => { const [st, c] = STATUS[s.status];
+    return `<tr><td>${i + 1}</td><td>${wbr(s.label)}</td><td><b>${s.ok ? s.score.toFixed(1) : "–"}</b></td><td>${s.ok ? "#" + s.rank : "–"}</td><td><span class="pill" style="color:${c};background:color-mix(in srgb,${c} 16%,transparent)">${st}</span></td></tr>`; }).join("") + `</table>`;
+  seg($("#scoreView"), [["chart", "Chart"], ["table", "Table"]], "chart", v => { $("#miniBars").style.display = v === "chart" ? "" : "none"; $("#miniTable").style.display = v === "table" ? "" : "none"; if (v === "chart") replay($("#overview")); });
+
+  /* key insights: worked out from the data, never fixed text */
+  const ins = [], add = (kind, html, sub) => ins.push([kind, html, sub]);
+  if (b) add("good", `<b>${esc(b.label)}</b> performs best with a score of ${b.score}` + (b.fastestOn.length ? `, fastest on ${b.fastestOn.length} of ${D.steps.length} steps.` : "."));
+  if (fb && D.firstBad.strong) add("bad", `Performance went down at <b>${esc(fb.label)}</b>: ${fb.flags.filter(f => f.strong).map(f => esc(f.what) + (f.delta != null ? " " + pct(f.delta) : "")).join(", ")}.`, `Look at what changed between the server before it and this one, then re-run to confirm.`);
+  else if (fb) add("warn", `<b>${esc(fb.label)}</b> has a slower tail (${fb.flags.map(f => esc(f.what) + (f.delta != null ? " " + pct(f.delta) : "")).join(", ")}), but typical times are unchanged.`, `Likely run-to-run noise, not a regression. Re-run before raising a bug.`);
+  else if (OK.length > 1) add("good", `No regression across ${OK.length} servers (p95 within +${T}% of the baseline).`);
+  const faster = OK.filter(s => s.status === "faster");
+  if (faster.length) add("good", `Faster than the baseline: ${faster.map(s => `<b>${esc(s.label)}</b>`).join(", ")}.`);
+  const nf = S.filter(s => !s.ok);
+  if (nf.length) add("bad", `${nf.length} server(s) did not finish: ${nf.map(s => `<b>${esc(s.label)}</b>`).join(", ")}.`, esc(nf[0].error));
+  const missed = {}; OK.forEach(s => (s.checks || []).filter(c => !c.ok).forEach(c => { const key = c.name.replace(/\s*\(.*\)$/, ""); (missed[key] = missed[key] || []).push(s); }));
+  Object.entries(missed).slice(0, 2).forEach(([k2, ss]) => add("warn", `Target missed – ${esc(k2)} – on ${ss.length === OK.length ? "every server" : ss.map(s => `<b>${esc(s.label)}</b>`).join(", ")}.`));
+  const codes = {}; OK.forEach(s => (s.errors || []).forEach(e => { codes[e.text] = (codes[e.text] || 0) + e.count; }));
+  const topErr = Object.entries(codes).sort((x, y) => y[1] - x[1])[0];
+  if (topErr) add("info", `Most common error: <b>${esc(topErr[0])}</b> (${topErr[1]} time${topErr[1] > 1 ? "s" : ""} in total).`, `An application conflict rather than a slowdown – see the Errors tab.`);
+  const warm = OK.map(s => { const early = s.timeline.filter(t => t.m < D.warmup && t.p95).map(t => t.p95); return early.length && s.steady ? Math.max(...early) / s.steady : 0; });
+  if (warm.length && Math.min(...warm) > 2) add("info", `Every server is slow to start: p95 in the first ${D.warmup} minutes is up to ${Math.round(Math.max(...warm))}× the steady-state value.`, `Cold start / warm-up effect – it is left out of the steady-state comparison.`);
+  const IC = { good: ["check", "#22c55e"], bad: ["alert", "#ef4444"], warn: ["alert", "#f59e0b"], info: ["info", "#3b82f6"] };
+  $("#insights").innerHTML = ins.slice(0, 5).map(([k2, h, sub], i) => `<div class="insight" style="transition-delay:${.15 + i * .12}s"><span class="ic" style="background:${IC[k2][1]};box-shadow:0 0 12px ${IC[k2][1]}">${ic(IC[k2][0])}</span><div>${h}${sub ? `<small>${sub}</small>` : ""}</div></div>`).join("") || `<div class="empty">Nothing to report.</div>`;
+})();
+
+/* ---------- ranking ---------- */
+(function () {
+  const rows = [...OK].sort((x, y) => x.rank - y.rank).concat(S.filter(s => !s.ok));
+  $("#lb").innerHTML = rows.map((s, n) => {
+    if (!s.ok) return `<div class="row" style="transition-delay:${n * 90}ms"><div class="rank">–</div><div class="nm"><i style="background:${col(s)}"></i>${esc(s.label)}<div class="small">${esc(s.server)}</div></div><div class="kp"><span class="chip bad">Did not finish: ${esc(s.error)}</span></div><div></div></div>`;
+    const kp = D.steps.map(n2 => { const st = s.steps[n2]; if (!st) return ""; const d = s.vsBase[n2] && s.vsBase[n2].p95;
+      return `<span class="chip ${s === base ? "" : cls(d)}"${tipAttr(`${n2}\np50 ${ms(st.p50)} · p90 ${ms(st.p90)} · p95 ${ms(st.p95)}\nmax ${ms(st.max)} · ${st.count} requests, ${st.errors} errors`)}>${esc(n2)} ${ms(st.p95)}${s === base || d == null ? "" : " " + pct(d)}</span>`; }).join("");
+    const [st, c] = STATUS[s.status];
+    return `<div class="row" style="transition-delay:${n * 90}ms"><div class="rank r${s.rank}">${s.rank}</div>
+      <div class="nm"><i style="background:${col(s)}"></i>${esc(s.label)}<div class="small">${esc(s.server)}</div><span class="pill" style="color:${c};background:color-mix(in srgb,${c} 14%,transparent)">${st}</span></div>
+      <div class="kp">${kp}<span class="chip">${s.errorPct.toFixed(2)}% errors</span><span class="chip">${Math.round(s.throughput)} req/min</span></div>
+      <div class="sc"${tipAttr(`Score parts (100 = best)\np95 ${s.scoreParts.p95} · p50 ${s.scoreParts.p50}\nthroughput ${s.scoreParts.throughput} · errors ${s.scoreParts.errors}`)}><b class="cu" data-to="${s.score}" data-f="n1">0</b> <span class="small">/ 100</span>
+      <div class="bar"><div class="fill" style="--w:${s.score}%;background:${col(s)}"></div></div></div></div>`;
+  }).join("");
+})();
+
+/* ---------- helpers for svg charts ---------- */
+function niceMax(v) { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); for (const k of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (k * p >= v) return k * p; return 10 * p; }
+function replay(el) { el.classList.remove("in"); requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("in"))); }
+function seg(box, opts, cur, cb) {
+  box.innerHTML = opts.map(([v, t]) => `<button data-v="${v}" class="${v === cur ? "on" : ""}">${t}</button>`).join("");
+  box.onclick = e => { const b = e.target.closest("button"); if (!b) return; [...box.children].forEach(x => x.classList.toggle("on", x === b)); cb(b.dataset.v); };
+}
+
+/* ---------- trend across versions ---------- */
+let trendM = "p95";
+function drawTrend() {
+  const W = 960, H = 360, L = 66, R = 24, Tp = 26, B = 70, n = S.length;
+  const x = i => L + (i + 0.5) * (W - L - R) / n;
+  const vals = OK.flatMap(s => D.steps.map(k => s.steps[k] && s.steps[k][trendM]).filter(v => v != null));
+  const ymax = niceMax(Math.max(...vals, 1) * 1.12), y = v => Tp + (H - Tp - B) * (1 - v / ymax);
+  let g = "";
+  for (let k = 0; k <= 5; k++) { const v = ymax * k / 5; g += `<line class="gl" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${ms(v)}</text>`; }
+  S.forEach((s, i) => { g += `<text x="${x(i)}" y="${H - B + 20}" text-anchor="middle" font-weight="600" style="fill:${col(s)}">#${i + 1}</text>` + svgName(s, x(i), H - B + 36, (W - L - R) / n);
+    if (!s.ok) g += `<text x="${x(i)}" y="${y(ymax / 2)}" text-anchor="middle" font-size="22" style="fill:var(--muted)"${tipAttr(s.label + ": did not finish\n" + s.error)}>✕</text>`; });
+  const fb = D.firstBad && S.findIndex(s => s.i === D.firstBad.i);
+  if (D.firstBad && fb >= 0) { const c = D.firstBad.strong ? "var(--bad)" : "var(--warn)";
+    g += `<line x1="${x(fb)}" x2="${x(fb)}" y1="${Tp - 6}" y2="${H - B}" stroke="${c}" stroke-width="1.5" stroke-dasharray="5 4"/><rect x="${x(fb) - 76}" y="${Tp - 24}" width="152" height="20" rx="10" fill="${c}"/><text x="${x(fb)}" y="${Tp - 10}" text-anchor="middle" style="fill:#fff;font-weight:600">${D.firstBad.strong ? "went down here" : "slower tail (noise?)"}</text>`; }
+  const labelStep = {};   // label only the biggest change per server, so labels never pile up
+  OK.forEach(s => { let bk = null, bv = 0; D.steps.forEach(k => { const v = s.vsBase[k] && s.vsBase[k][trendM]; if (v != null && Math.abs(v) > Math.abs(bv)) { bv = v; bk = k; } }); labelStep[s.i] = bk; });
+  D.steps.forEach((k, si) => {
+    const pts = S.map((s, i) => s.ok && s.steps[k] && s.steps[k][trendM] != null ? [x(i), y(s.steps[k][trendM]), s, i] : null).filter(Boolean);
+    if (!pts.length) return;
+    const c = STC[si % STC.length], d = pts.map((p, j) => (j ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
+    g += `<g class="srv" data-k="${si}"><path class="area" d="${d} L${pts[pts.length - 1][0]} ${H - B} L${pts[0][0]} ${H - B}Z" fill="${c}"/><path class="ln" pathLength="1" d="${d}" stroke="${c}"/>`;
+    const tg = trendM === "p95" && OK[0] && OK[0].steps[k] && OK[0].steps[k].target;
+    if (tg && tg < ymax) g += `<line x1="${L}" x2="${W - R}" y1="${y(tg)}" y2="${y(tg)}" stroke="${c}" stroke-dasharray="2 5" opacity=".7"/><text x="${W - R}" y="${y(tg) - 4}" text-anchor="end" style="fill:${c}">${esc(k)} target ${ms(tg)}</text>`;
+    pts.forEach(([px, py, s, i], j) => {
+      const dv = s.vsBase[k] && s.vsBase[k][trendM], dp = j ? (s.steps[k][trendM] - pts[j - 1][2].steps[k][trendM]) / pts[j - 1][2].steps[k][trendM] * 100 : null;
+      const hot = s !== base && dv != null && dv > T;
+      const strong = hot && s.flags.some(f => f.what === k + " p95" && f.strong);
+      g += (hot ? `<circle class="hot" cx="${px}" cy="${py}" r="7" fill="${strong ? "var(--bad)" : "var(--warn)"}" opacity=".6"/>` : "") +
+        `<circle class="dot" style="transition-delay:${1 + j * .15}s" cx="${px}" cy="${py}" r="5.5" fill="var(--card)" stroke="${c}" stroke-width="2.6"${tipAttr(`${s.label}\n${k} ${trendM}: ${ms(s.steps[k][trendM])}` + (s === base ? "\n(baseline)" : `\nvs baseline ${pct(dv)}`) + (dp != null ? `\nvs previous ${pct(dp)}` : ""))}/>`;
+      if (s !== base && dv != null && Math.abs(dv) >= T / 2 && labelStep[s.i] === k) g += `<text class="dot" x="${px}" y="${py - 11}" text-anchor="middle" font-weight="700" style="fill:${dv > 0 ? "var(--bad)" : "var(--good)"}">${pct(dv)}</text>`;
+    });
+    g += `</g>`;
+  });
+  const box = $("#trendChart"); box.innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}">${g}</svg>`; replay(box);
+  $("#trendLegend").innerHTML = D.steps.map((k, si) => `<span data-k="${si}"><i style="background:${STC[si % STC.length]}"></i>${esc(k)}</span>`).join("");
+}
+seg($("#trendMetric"), [["p50", "p50"], ["p90", "p90"], ["p95", "p95"], ["avg", "Average"], ["max", "Max"]], trendM, v => { trendM = v; drawTrend(); });
+$("#trendLegend").onclick = e => { const sp = e.target.closest("span"); if (!sp) return; sp.classList.toggle("off"); $$(`#trendChart g.srv[data-k="${sp.dataset.k}"]`).forEach(g => g.classList.toggle("off")); };
+drawTrend();
+
+/* ---------- change map ---------- */
+(function () {
+  if (!OK.length) { $("#heatmap").innerHTML = `<div class="empty">No results.</div>`; return; }
+  const heat = (d, inv) => { if (d == null) return "transparent"; const v = inv ? -d : d, t = Math.min(1, Math.abs(v) / (2 * T));
+    return v > 0 ? `rgba(220,38,38,${.08 + .55 * t})` : `rgba(22,163,74,${.08 + .5 * t})`; };
+  const rows = [];
+  D.steps.forEach(k => ["p50", "p95"].forEach(mm => rows.push({ name: `${k} ${mm}`, get: s => s.steps[k] && s.steps[k][mm], d: s => s.vsBase[k] && s.vsBase[k][mm], f: ms })));
+  rows.push({ name: "Steady-state p95", get: s => s.steady, d: s => s.steadyDelta, f: ms, tip: `Median of the per-minute p95 after the first ${D.warmup} min` });
+  rows.push({ name: "Throughput", get: s => s.throughput, d: s => base.throughput ? (s.throughput - base.throughput) / base.throughput * 100 : null, f: v => Math.round(v) + "/min", inv: true });
+  rows.push({ name: "Error rate", get: s => s.errorPct, d: s => s.errorPct - base.errorPct, f: v => v.toFixed(2) + "%", abs: true });
+  let h = `<table class="heat"><tr><th>Measure</th>${OK.map(s => `<th${tipAttr(s.server)}><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${col(s)};margin-right:5px"></i>${wbr(s.label)}</th>`).join("")}</tr>`;
+  rows.forEach(r => {
+    h += `<tr><td${r.tip ? tipAttr(r.tip) : ""}>${esc(r.name)}</td>` + OK.map(s => { const v = r.get(s), d = s === base ? null : r.d(s);
+      const bg = r.abs ? (d == null ? "transparent" : heat(d * 40)) : heat(d, r.inv);
+      const dt = d == null ? (s === base ? "baseline" : "") : r.abs ? (d > 0 ? "+" : "") + d.toFixed(2) + " pts" : pct(d);
+      return `<td class="c" style="background:${bg}"${tipAttr(`${s.label}\n${r.name}: ${v == null ? "–" : r.f(v)}\n${dt}`)}><b>${v == null ? "–" : r.f(v)}</b><small>${dt}</small></td>`; }).join("") + `</tr>`;
+  });
+  $("#heatmap").innerHTML = h + `</table>`;
+})();
+
+/* ---------- response spread ---------- */
+(function () {
+  $("#spreadBox").innerHTML = D.steps.map(k => {
+    const ss = OK.filter(s => s.steps[k]); if (!ss.length) return "";
+    const tg = ss[0].steps[k].target, mx = niceMax(Math.max(...ss.map(s => s.steps[k].p95 || 0), tg || 0) * 1.08), P = v => (v / mx * 100).toFixed(2);
+    return `<div class="card"><div class="eyebrow">${esc(k)}</div>` + ss.map((s, n) => { const st = s.steps[k];
+      return `<div class="sp-row"><div class="lab"${tipAttr(s.label)}><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${col(s)};margin-right:5px"></i>${wbr(s.label)}</div><div>
+        <div class="track"${tipAttr(`${s.label}\np50 ${ms(st.p50)} · p90 ${ms(st.p90)} · p95 ${ms(st.p95)}\navg ${ms(st.avg)} · max ${ms(st.max)}`)}>
+        <div class="rng" style="left:${P(st.p50)}%;--w:${(st.p95 - st.p50) / mx * 100}%;background:linear-gradient(90deg,${col(s)}55,${col(s)});transition-delay:${n * .12}s"></div>
+        <div class="tick" style="left:${P(st.p90)}%"></div><div class="p50d" style="left:${P(st.p50)}%"></div>
+        ${tg && n === 0 ? `<div class="tgt" style="left:${P(tg)}%;top:-4px;bottom:${-(ss.length - 1) * 50 - 6}px"><span>target ${ms(tg)}</span></div>` : ""}</div>
+        <div class="sp-v">p50 ${ms(st.p50)} · p90 ${ms(st.p90)} · <b>p95 ${ms(st.p95)}</b></div></div></div>`; }).join("") + `</div>`;
+  }).join("");
+})();
+
+/* ---------- over time ---------- */
+let tlM = "p95", tlS = "log"; const hidden = new Set();
+function drawTL() {
+  const W = 960, H = 330, L = 66, R = 24, Tp = 14, B = 40;
+  const all = OK.flatMap(s => s.timeline.map(t => t[tlM]).filter(v => v != null && v > 0));
+  if (!all.length) { $("#tlChart").innerHTML = `<div class="empty">No timeline data.</div>`; return; }
+  const xmax = Math.max(...OK.flatMap(s => s.timeline.map(t => t.m)), 1), x = mm => L + (W - L - R) * mm / xmax;
+  const isReq = tlM === "req", log = tlS === "log" && !isReq;
+  const lo = log ? Math.max(1, Math.min(...all)) * .8 : 0, hi = log ? Math.max(...all) * 1.25 : niceMax(Math.max(...all) * 1.1);
+  const y = v => log ? Tp + (H - Tp - B) * (1 - (Math.log10(v) - Math.log10(lo)) / (Math.log10(hi) - Math.log10(lo))) : Tp + (H - Tp - B) * (1 - v / hi);
+  const f = isReq ? v => Math.round(v) + "/min" : ms;
+  let g = `<rect x="${x(0)}" y="${Tp}" width="${Math.max(0, x(Math.min(D.warmup, xmax)) - x(0))}" height="${H - Tp - B}" fill="var(--warn)" opacity=".08"/><text x="${x(0) + 6}" y="${Tp + 14}" style="fill:var(--warn)">warm-up</text>`;
+  const ticks = log ? (() => { const t = []; for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++) for (const k of [1, 2, 5]) { const v = k * Math.pow(10, e); if (v >= lo && v <= hi) t.push(v); } return t; })() : [0, 1, 2, 3, 4, 5].map(k => hi * k / 5);
+  ticks.forEach(v => g += `<line class="gl" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${f(v)}</text>`);
+  for (let mm = 0; mm <= xmax; mm += Math.max(1, Math.ceil(xmax / 12))) g += `<text x="${x(mm)}" y="${H - B + 18}" text-anchor="middle">${mm} min</text>`;
+  OK.forEach(s => {
+    const pts = s.timeline.filter(t => t[tlM] != null && (!log || t[tlM] > 0));
+    if (!pts.length) return;
+    const d = pts.map((t, j) => (j ? "L" : "M") + x(t.m).toFixed(1) + " " + y(t[tlM]).toFixed(1)).join(" ");
+    g += `<g class="srv ${hidden.has(s.i) ? "off" : ""}" data-s="${s.i}"><path class="ln" pathLength="1" d="${d}" stroke="${col(s)}"/>` +
+      pts.map(t => `<circle class="dot" cx="${x(t.m)}" cy="${y(t[tlM])}" r="${t.err ? 5 : 3}" fill="${t.err ? "var(--bad)" : col(s)}"${tipAttr(`${s.label} · minute ${t.m}\n${t.req} requests, ${t.err} errors\np50 ${ms(t.p50)} · p95 ${ms(t.p95)}`)}/>`).join("") + `</g>`;
+    if (!isReq && tlM === "p95" && s.steady) g += `<g class="srv ${hidden.has(s.i) ? "off" : ""}" data-s="${s.i}"><line x1="${x(D.warmup)}" x2="${W - R}" y1="${y(s.steady)}" y2="${y(s.steady)}" stroke="${col(s)}" stroke-dasharray="6 5" opacity=".8"/></g>`;
+  });
+  const box = $("#tlChart"); box.innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}">${g}</svg>` + (tlM === "p95" ? `<div class="small" style="margin-top:6px">Dashed line = steady-state p95 (median per minute after the warm-up). Red dots = minutes with errors.</div>` : ""); replay(box);
+}
+seg($("#tlMetric"), [["p95", "p95"], ["p50", "p50"], ["req", "Requests/min"]], tlM, v => { tlM = v; drawTL(); });
+seg($("#tlScale"), [["log", "Log"], ["lin", "Linear"]], tlS, v => { tlS = v; drawTL(); });
+$("#tlLegend").innerHTML = OK.map(s => `<span data-s="${s.i}"><i style="background:${col(s)}"></i>${wbr(s.label)}</span>`).join("");
+$("#tlLegend").onclick = e => { const sp = e.target.closest("span"); if (!sp) return; const i = +sp.dataset.s; sp.classList.toggle("off"); hidden.has(i) ? hidden.delete(i) : hidden.add(i); $$(`#tlChart g.srv[data-s="${i}"]`).forEach(g => g.classList.toggle("off")); };
+drawTL();
+
+/* ---------- errors ---------- */
+(function () {
+  const codes = {}; OK.forEach(s => (s.errors || []).forEach(e => { codes[e.code] = codes[e.code] || { text: e.text, by: {} }; codes[e.code].by[s.i] = e.count; }));
+  const keys = Object.keys(codes);
+  if (!keys.length) { $("#errBox").innerHTML = `<div class="empty">✓ No failed requests on any server.</div>`; return; }
+  const mx = Math.max(...keys.flatMap(k => Object.values(codes[k].by)));
+  $("#errBox").innerHTML = `<table><tr><th>Error</th>${OK.map(s => `<th style="text-align:center"${tipAttr(s.server)}>${wbr(s.label)}</th>`).join("")}</tr>` +
+    keys.map(k => `<tr class="pick" data-k="${esc(k)}"${tipAttr("Show these requests in the error log")}><td><b>${esc(codes[k].text)}</b><div class="small">${esc(k)}</div></td>` + OK.map(s => { const c = codes[k].by[s.i] || 0, z = 22 + 18 * c / mx;
+      return `<td style="text-align:center">${c ? `<span class="bub" style="width:${z}px;height:${z}px">${c}</span>` : `<span class="small">–</span>`}</td>`; }).join("") + `</tr>`).join("") +
+    `<tr><td><b>Total failed</b></td>${OK.map(s => `<td style="text-align:center"><b>${s.failed}</b> <span class="small">of ${s.requests} (${s.errorPct.toFixed(2)}%)</span></td>`).join("")}</tr></table>`;
+})();
+
+/* ---------- error log: every failed request, filterable, downloadable ---------- */
+(function () {
+  const LOG = OK.flatMap(s => (s.errorLog || []).map(e => ({ ...e, srv: s })));
+  const box = $("#logBox");
+  if (!LOG.length) {
+    const failed = OK.reduce((t, s) => t + (s.failed || 0), 0);
+    $(".logtools").style.display = "none";
+    box.innerHTML = `<div class="empty">${failed ? `These results were made before the error log was recorded, so only the counts above are available.<br>Run the comparison again to get every failed request with its full server message, or open each server's dashboard (Details tab).` : "✓ No failed requests – nothing to log."}</div>`;
+    return;
+  }
+  const opt = (sel, all, items) => sel.innerHTML = `<option value="">${all}</option>` + items.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("");
+  opt($("#fServer"), "All servers", OK.filter(s => (s.errorLog || []).length).map(s => [s.i, s.label]));
+  opt($("#fStep"), "All steps", [...new Set(LOG.map(e => e.step))].map(v => [v, v]));
+  opt($("#fCode"), "All error types", [...new Map(LOG.map(e => [e.key, e.friendly])).entries()]);
+  const hhmmss = t => { const d = new Date(t); return d.toLocaleTimeString([], { hour12: false }); };
+  const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  let rows = LOG;
+  function render() {
+    const fs = $("#fServer").value, fst = $("#fStep").value, fc = $("#fCode").value, q = $("#fText").value.trim().toLowerCase();
+    rows = LOG.filter(e => (fs === "" || String(e.srv.i) === fs) && (!fst || e.step === fst) && (!fc || e.key === fc) &&
+      (!q || [e.message, e.token, e.object, e.user, e.report, e.api, e.code].join(" ").toLowerCase().includes(q)));
+    $$("#errBox tr.pick").forEach(tr => tr.classList.toggle("sel", tr.dataset.k === fc));
+    $("#logCount").textContent = `· ${rows.length} of ${LOG.length} failed requests` + (OK.some(s => (s.errorLog || []).length >= 500 && (s.failed || 0) > 500) ? " (first 500 per server – the CSV per server has all)" : "");
+    box.innerHTML = rows.length ? `<table class="log"><tr><th>Time</th><th>Server</th><th>Step</th><th>User</th><th>Report</th><th>Object</th><th>HTTP</th><th>Took</th><th>Error</th></tr>` +
+      rows.slice(0, 400).map((e, n) => `<tr class="r" data-n="${n}"><td>${hhmmss(e.time)}<div class="small">+${mmss(e.sec)} into run</div></td>
+        <td><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${col(e.srv)};margin-right:5px"></i>${wbr(e.srv.label)}</td>
+        <td>${esc(e.step)}</td><td>${esc(e.user)}</td><td>${esc(e.report)}</td><td>${esc(e.object)}</td><td><span class="http">${esc(e.http)}</span></td><td>${ms(e.ms)}</td>
+        <td class="msg"><b>${esc(e.friendly)}</b>${e.token ? `<div class="tok">token ${esc(e.token)}</div>` : ""}<div class="full">${esc(e.message)}\n\nAPI: ${esc(e.api)}</div></td></tr>`).join("") +
+      `</table>` + (rows.length > 400 ? `<div class="small" style="padding:10px">Showing the first 400 – narrow the filters or download the CSV for all.</div>` : "") +
+      `<div class="small" style="padding:8px 2px">Click a row to see the full server message and API.</div>` : `<div class="empty">No failed request matches these filters.</div>`;
+  }
+  ["#fServer", "#fStep", "#fCode"].forEach(id => $(id).onchange = render); $("#fText").oninput = render;
+  box.onclick = e => { const tr = e.target.closest("tr.r"); if (tr) tr.classList.toggle("open"); };
+  $("#errBox").addEventListener("click", e => { const tr = e.target.closest("tr.pick"); if (!tr) return; const v = $("#fCode").value === tr.dataset.k ? "" : tr.dataset.k;
+    $("#fCode").value = [...$("#fCode").options].some(o => o.value === v) ? v : ""; render(); box.scrollIntoView({ block: "nearest", behavior: "smooth" }); });
+  $("#logCsv").onclick = () => { const cols = ["server", "time", "sec", "step", "user", "report", "object", "http", "ms", "code", "token", "api", "message"];
+    const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const csvTxt = "﻿" + cols.join(",") + "\n" + rows.map(e => [e.srv.label, new Date(e.time).toISOString(), e.sec, e.step, e.user, e.report, e.object, e.http, e.ms, e.code, e.token, e.api, e.message].map(q).join(",")).join("\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csvTxt], { type: "text/csv" })); a.download = "error_log.csv"; a.click(); };
+  render();
+})();
+
+/* ---------- details table ---------- */
+(function () {
+  const cols = [["#", s => s.i + 1, v => v], ["Server", s => s.label, v => esc(v)], ["Status", s => STATUS[s.status][0], (v, s) => `<span class="pill" style="color:${STATUS[s.status][1]};background:color-mix(in srgb,${STATUS[s.status][1]} 14%,transparent)">${v}</span>`],
+    ["Score", s => s.ok ? s.score : -1, v => v < 0 ? "–" : v.toFixed(1)]];
+  D.steps.forEach(k => { cols.push([`${k} p50`, s => s.ok && s.steps[k] ? s.steps[k].p50 : null, ms]); cols.push([`${k} p95`, s => s.ok && s.steps[k] ? s.steps[k].p95 : null, ms]); });
+  cols.push(["Steady p95", s => s.ok ? s.steady : null, ms], ["Errors", s => s.ok ? s.errorPct : null, v => v == null ? "–" : v.toFixed(2) + "%"],
+    ["Req/min", s => s.ok ? s.throughput : null, v => v == null ? "–" : Math.round(v)], ["Duration", s => s.ok ? s.duration : null, v => v == null ? "–" : v.toFixed(1) + " min"],
+    ["Links", s => 0, (v, s) => [s.dashboard && `<a href="${esc(s.dashboard)}">dashboard</a>`, s.report && `<a href="${esc(s.report)}">report</a>`, s.errorLogCsv && `<a href="${esc(s.errorLogCsv)}">error log</a>`].filter(Boolean).join(" · ") || (s.ok ? "" : esc(s.error))]);
+  let sortC = 0, dir = 1;
+  function render() {
+    const rows = [...S].sort((a, b) => { const x = cols[sortC][1](a), y = cols[sortC][1](b); return (x == null) - (y == null) || (x > y ? 1 : x < y ? -1 : 0) * dir; });
+    $("#detailBox").innerHTML = `<table><tr>${cols.map((c, i) => `<th class="sort" data-c="${i}">${esc(c[0])}</th>`).join("")}</tr>` +
+      rows.map(s => `<tr>${cols.map(c => `<td>${c[2](c[1](s), s)}</td>`).join("")}</tr>`).join("") + `</table>`;
+  }
+  $("#detailBox").onclick = e => { const th = e.target.closest("th"); if (!th) return; const c = +th.dataset.c; dir = c === sortC ? -dir : 1; sortC = c; render(); };
+  render();
+  $("#method").innerHTML = `<p><b>Baseline</b> is the first server in the list with results (${base ? esc(base.label) : "none"}). List servers oldest version first.</p>
+   <p><b>Regression</b>: a step's p95 is more than +${T}% slower than the baseline <i>and</i> typical times moved too (p50 more than +${T / 2}% or p90 more than +${T}%), or the steady-state p95 is more than +${T}% slower, or the error rate is 0.5 points higher.</p>
+   <p><b>Slower tail – likely noise</b>: only p95 moved. p95 of a 1,000-request step is decided by its 50 slowest requests, so a couple of slow minutes (for example the cold start) can move it by 30% or more between two runs of the same server. Re-run before raising a bug.</p>
+   <p><b>Steady-state p95</b>: median of the per-minute p95 after the first ${D.warmup} minutes, ignoring thin minutes at the end. It is far less sensitive to one-off spikes.</p>
+   <p><b>Score</b> (100 = best on everything): 50% p95 and 20% p50 per step, each as fastest ÷ this server; 15% throughput as this ÷ highest; 15% errors (0% errors = full marks, 2% or more = none).</p>` +
+   (D.reports.length ? `<p><b>Reports used</b> (identical on every server): ${D.reports.map(r => `${esc(r.id)} ${esc(r.name)} (${esc(r.objects)} of ${esc(r.total)} objects)`).join("; ")}.</p>` : "");
+})();
+
+/* ---------- reveal, count-up, tooltip, theme, download ---------- */
+function countUp(el) { const to = +el.dataset.to, f = el.dataset.f, t0 = performance.now();
+  const put = v => el.textContent = f === "int" ? Math.round(v) : v.toFixed(1);
+  put(to);   // final value first: stays correct if the browser never animates (hidden tab, print)
+  requestAnimationFrame(function st(t) { const p = Math.max(0, Math.min(1, (t - t0) / 1300)); put(to * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(st); }); }
+function show(el) { if (el.classList.contains("in")) return; el.classList.add("in"); el.querySelectorAll(".cu").forEach(countUp); el.querySelectorAll("#trendChart,#tlChart").forEach(replay); }
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting || e.boundingClientRect.top < 0) { show(e.target); io.unobserve(e.target); } }), { threshold: .12 });
+$$(".reveal").forEach(el => io.observe(el));
+$("#main").addEventListener("scroll", () => $$(".reveal:not(.in)").forEach(el => { if (el.getBoundingClientRect().top < innerHeight) { show(el); io.unobserve(el); } }), { passive: true });
+addEventListener("beforeprint", () => $$(".reveal,#trendChart,#tlChart").forEach(el => el.classList.add("in")));
+const tip = $("#tip");
+document.addEventListener("mousemove", e => { const t = e.target.closest("[data-tip]"); if (!t) { tip.style.opacity = 0; return; }
+  tip.textContent = t.dataset.tip; tip.style.opacity = 1; const w = tip.offsetWidth; tip.style.left = Math.min(e.clientX + 14, innerWidth - w - 8) + "px"; tip.style.top = (e.clientY + 16) + "px"; });
+const root = document.documentElement;
+const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } } };   // storage is blocked for some file/data pages
+root.dataset.theme = store.get("cmpTheme") || "dark";   // dark dashboard by default; Theme button switches to light
+$("#theme").onclick = () => { root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark"; store.set("cmpTheme", root.dataset.theme); };
+$("#dl").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(D, null, 1)], { type: "application/json" })); a.download = "server-comparison.json"; a.click(); };
+/* ---------- tabs: one section at a time, animations replay on every switch ---------- */
+const panels = $$("section.panel"), links = $$("nav.tabs a");
+const badCount = OK.filter(s => s.status === "regressed").length, errTotal = OK.reduce((t, s) => t + (s.failed || 0), 0);
+const badge = { trend: [badCount, badCount > 0], errors: [errTotal, errTotal > 0], ranking: [S.length, false] };
+links.forEach(a => { const b = badge[a.getAttribute("href").slice(1)]; if (b) a.insertAdjacentHTML("beforeend", `<span class="n ${b[1] ? "bad" : ""}">${b[0]}</span>`); });
+panels.forEach(p => p.insertAdjacentHTML("beforeend", `<div class="tabhint">← → keys switch tabs</div>`));
+function openTab(id, push) {
+  const p = panels.find(x => x.id === id) || panels[0];
+  panels.forEach(x => x.classList.toggle("on", x === p));
+  links.forEach(a => { const on = a.getAttribute("href") === "#" + p.id; a.classList.toggle("on", on); a.setAttribute("aria-selected", on); if (on) a.scrollIntoView({ block: "nearest", inline: "nearest" }); });
+  p.classList.remove("in"); p.querySelectorAll("#trendChart,#tlChart").forEach(c => c.classList.remove("in"));
+  requestAnimationFrame(() => requestAnimationFrame(() => show(p)));
+  if (push) try { history.replaceState(null, "", "#" + p.id); } catch (e) { }
+  $("#main").scrollTop = 0;   // header is fixed; each tab starts at the top of the content area
+}
+$("nav.tabs").onclick = e => { const a = e.target.closest("a"); if (!a) return; e.preventDefault(); openTab(a.getAttribute("href").slice(1), true); };
+document.addEventListener("click", e => { const a = e.target.closest && e.target.closest("[data-go]"); if (!a) return; e.preventDefault(); openTab(a.dataset.go, true); });
+addEventListener("keydown", e => { if ((e.target.closest && e.target.closest("input,textarea")) || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+  const i = panels.findIndex(p => p.classList.contains("on")); openTab(panels[(i + (e.key === "ArrowRight" ? 1 : panels.length - 1)) % panels.length].id, true); });
+panels.forEach(p => io.unobserve(p));
+openTab(location.hash.slice(1), false);
+</script>
+</body>
+</html>
