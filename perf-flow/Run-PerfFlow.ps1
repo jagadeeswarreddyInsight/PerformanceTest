@@ -33,6 +33,8 @@ Write-Host "::add-mask::$UserPassword"
 Write-Host "::add-mask::$AdminPassword"
 $jm = if ($JMeterHome) { Join-Path $JMeterHome "bin\jmeter.bat" } else { (Get-Command jmeter.bat -ErrorAction SilentlyContinue).Source }
 if (-not $jm -or -not (Test-Path $jm)) { throw "JMeter not found (JMETER_HOME='$JMeterHome'): set the repo variable JMETER_HOME to the JMeter folder that contains bin\jmeter.bat, as seen by the runner account ($env:USERNAME)" }
+# jmeter.bat trusts JMETER_HOME and quietly exits (code 0) when it points elsewhere, so point it at the JMeter used here
+$env:JMETER_HOME = Split-Path (Split-Path $jm)
 if (-not (Get-Command java -ErrorAction SilentlyContinue)) { throw "Java not found on PATH for the runner account ($env:USERNAME); JMeter needs it" }
 if (-not (Get-Command python -ErrorAction SilentlyContinue)) { throw "Python not found on PATH for the runner account ($env:USERNAME); the report needs it" }
 
@@ -73,6 +75,11 @@ $common = @("-Jserver=$hostPort", "-JbasePath=$basePath", "-Jprotocol=$($u.Schem
 function Invoke-JMeter($jmx, $extra, $log) {
   & $jm -n -t $jmx @common @extra -j "$log.log" | Out-File "$log.console.txt"
   if ($LASTEXITCODE -ne 0) { throw "JMeter failed ($jmx), see $log.console.txt" }
+  $jtl = $extra[[array]::IndexOf($extra, "-l") + 1]
+  if ($extra -contains "-l" -and -not (Test-Path $jtl)) {
+    $tail = (Get-Content "$log.console.txt" -Tail 15 -ErrorAction SilentlyContinue) -join " | "
+    throw "JMeter wrote no results ($jtl). JMeter said: $tail"
+  }
 }
 try {
   Invoke-Stage "1 Pick the biggest reports and list their objects ($Mode)" {
