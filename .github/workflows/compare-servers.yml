@@ -40,7 +40,26 @@ on:
         default: "PerfUser_"
 
 jobs:
+  # Downloads JMeter, Java and Python on a GitHub-hosted machine and hands them to the self-hosted runner as an artifact,
+  # so the runner never needs internet access to apache.org / adoptium / python.org (company networks cut those downloads).
+  tools:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download JMeter, Java and Python for Windows
+        run: |
+          set -e
+          curl -fsSL --retry 5 -o jmeter563.zip https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-5.6.3.zip
+          curl -fsSL --retry 5 -o jre17.zip https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jre/hotspot/normal/eclipse
+          curl -fsSL --retry 5 -o python312.zip https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip
+          ls -l *.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: perf-tools-${{ github.run_id }}
+          path: "*.zip"
+          retention-days: 1
+          compression-level: 0
   compare:
+    needs: tools
     runs-on: [self-hosted, windows]
     timeout-minutes: 1440
     env:
@@ -58,6 +77,16 @@ jobs:
       USER_PREFIX: ${{ inputs.user_prefix }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: perf-tools-${{ github.run_id }}
+          path: ${{ runner.temp }}/perf-tools
+      # Java, Python and JMeter: what the runner already has, else the zips above, unpacked once into the runner's tool cache
+      - name: Set up Java, Python and JMeter
+        shell: powershell
+        env:
+          PERF_TOOL_ZIPS: ${{ runner.temp }}/perf-tools
+        run: ./perf-flow/scripts/Install-Tools.ps1
       - name: Pick the reports on server 1 and check every other server has the same ones
         shell: powershell
         run: |

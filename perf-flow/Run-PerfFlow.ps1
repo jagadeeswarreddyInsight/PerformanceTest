@@ -21,7 +21,7 @@ param(
   [string]$UserPrefix = "PerfUser_",
   [string]$UserPassword = $env:PERF_USER_PASSWORD,   # empty = random password for this run
   [string]$WorkDir = (Join-Path $PWD "perf-work"),
-  [string]$JMeterHome = $(if ($env:JMETER_HOME) { $env:JMETER_HOME } else { "" })
+  [string]$JMeterHome = $(if ($env:PERF_JMETER_HOME) { $env:PERF_JMETER_HOME } elseif ($env:JMETER_HOME) { $env:JMETER_HOME } else { "" })
 )
 $ErrorActionPreference = "Stop"
 $here = $PSScriptRoot
