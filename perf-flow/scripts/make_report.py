@@ -4,6 +4,7 @@ Usage: make_report.py <results.jtl> <data_dir> <out_dir> <mode> <runs_per_object
 import argparse, csv, datetime, json, os, re, statistics
 from collections import defaultdict
 from html_page import write_page
+import basic_report
 
 ap = argparse.ArgumentParser()
 ap.add_argument("jtl"); ap.add_argument("data"); ap.add_argument("out"); ap.add_argument("mode"); ap.add_argument("runs")
@@ -100,4 +101,5 @@ os.makedirs(a.out, exist_ok=True)
 json.dump(summary, open(os.path.join(a.out, "results.json"), "w"), indent=1)
 
 write_page("run_template.html", os.path.join(a.out, "Report.html"), {"kind": "report", "runs": [summary], "generated": datetime.datetime.now().strftime("%Y-%m-%d %H:%M")})
+basic_report.write_report(summary, os.path.join(a.out, "Report_basic.html"))   # plain version: tables only, no charts or scripts
 print(os.path.join(a.out, "Report.html"), "PASS" if passed else "FAIL")

@@ -100,6 +100,7 @@ jobs:
           name: perf-${{ inputs.mode }}-${{ github.run_number }}
           path: |
             ${{ runner.temp }}\perf-work\run_*\Report.html
+            ${{ runner.temp }}\perf-work\run_*\Report_basic.html
             ${{ runner.temp }}\perf-work\run_*\Dashboard.html
             ${{ runner.temp }}\perf-work\run_*\results.json
             ${{ runner.temp }}\perf-work\run_*\status.json

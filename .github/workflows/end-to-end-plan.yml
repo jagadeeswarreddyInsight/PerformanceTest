@@ -97,6 +97,7 @@ jobs:
           path: |
             ${{ runner.temp }}\e2e-out\*
             ${{ runner.temp }}\perf-case*\run_*\Report.html
+            ${{ runner.temp }}\perf-case*\run_*\Report_basic.html
             ${{ runner.temp }}\perf-case*\run_*\results.json
             ${{ runner.temp }}\perf-case*\run_*\status.json
             ${{ runner.temp }}\perf-case*\run_*\Dashboard.html

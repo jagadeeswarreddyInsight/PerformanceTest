@@ -9,6 +9,7 @@ A step is flagged when its p95 is more than --threshold % slower than the baseli
 The page is a single self-contained HTML file (no internet needed)."""
 import argparse, csv, json, os, re, statistics, time
 from html_page import write_page
+import basic_report
 
 ap = argparse.ArgumentParser()
 ap.add_argument("out"); ap.add_argument("manifest")
@@ -156,6 +157,7 @@ data = {
 }
 
 write_page("compare_template.html", a.out, data)
+basic_report.write_compare(data, os.path.join(os.path.dirname(os.path.abspath(a.out)), "Compare_basic.html"))   # plain version
 
 # ---- short text summary (for the job log / step summary) -----------------------------------------------
 print(a.out)
