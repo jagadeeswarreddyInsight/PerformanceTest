@@ -144,6 +144,28 @@ if ok:
 best = max(ok, key=lambda x: x["score"]) if ok else None
 first_bad = next((s for s in ok if s["status"] == "regressed"), None) or next((s for s in ok if s["status"] == "weak"), None)
 
+
+# ---- "in simple words": each release against the one just before it ------------------------------------
+def simple_status(overall, changes):
+    """Mixed = one step 20%+ slower and another 20%+ faster; otherwise size words on the overall p95 change."""
+    if any(v >= 20 for v in changes) and any(v <= -20 for v in changes): return "mixed", "Mixed"
+    if abs(overall) < 2: return "same", "About the same"
+    size = "Slightly " if abs(overall) < 10 else "Much " if abs(overall) >= 30 else ""
+    return ("good", (size + "faster").capitalize()) if overall < 0 else ("bad", (size + "slower").capitalize())
+
+
+prev = None
+for s in ok:
+    s["simple"] = {"cls": "base", "label": "Starting point", "prev": None, "overall": None, "steps": {}}
+    if prev:
+        both = [n for n in steps if (s["steps"].get(n) or {}).get("p95") and (prev["steps"].get(n) or {}).get("p95")]
+        if both:
+            ch = {n: delta(s["steps"][n]["p95"], prev["steps"][n]["p95"]) for n in both}
+            overall = delta(sum(s["steps"][n]["p95"] for n in both), sum(prev["steps"][n]["p95"] for n in both))
+            cls, label = simple_status(overall, list(ch.values()))
+            s["simple"] = {"cls": cls, "label": label, "prev": prev["i"], "overall": overall, "steps": ch}
+    prev = s
+
 # ---- the reports that were used ------------------------------------------------------------------------
 sel_path = a.selected or os.path.join(base_dir, "selected_reports.csv")
 reports = list(csv.DictReader(open(sel_path, encoding="utf-8-sig"))) if os.path.exists(sel_path) else []

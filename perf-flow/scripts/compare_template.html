@@ -6,6 +6,11 @@
 <title>CDM server performance comparison</title>
 <style>
 /*__THEME__*/
+.sw-line{font-size:15px;margin:4px 0 10px}.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
+.swc{border:1px solid var(--line,#e5e7eb);border-left:5px solid var(--blue);border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.55}
+.swc.good{border-left-color:var(--good)}.swc.bad{border-left-color:var(--bad)}.swc.mixed{border-left-color:var(--warn)}.swc.same{border-left-color:var(--muted,#9ca3af)}
+.swc .rel{font-weight:700;font-size:14px}.swc .pl{float:right;font-size:12px}.swc .st{color:var(--sub,#6b7280);font-size:12px}
+.swc .good{color:var(--good)}.swc .bad{color:var(--bad)}
 </style>
 </head>
 <body>
@@ -35,6 +40,7 @@
 <main id="main"><div class="wrap">
   <section id="overview" class="reveal panel" role="tabpanel">
     <div class="kpis" id="kpis"></div>
+    <div class="card glow-blue" id="simpleCard" style="margin-bottom:16px"></div>
     <div class="cards"><div class="card glow-green" id="bestCard"></div><div class="card glow-purple" id="verdictCard"></div></div>
     <div class="row2">
       <div class="card glow-blue"><div class="chartbar"><div class="ctitle"><span class="bi" data-i="bars"></span>Score per server (oldest → newest)</div>
@@ -162,6 +168,35 @@ $("#meta").innerHTML = [m.title && `<b>${esc(m.title)}</b>`, `${S.length} server
   });
   $("#verdictCard").innerHTML = `<div class="ctitle"><span class="bi" style="color:#60a5fa">${ic("trend")}</span>Where did performance go down?</div><div class="verdict ${k}"><h3>${h}</h3>${p}</div>
     <div class="eyebrow">Version path (oldest → newest)${S.length > 6 ? " · hover a step for its name" : ""}</div><div class="chain ${S.length > 6 ? "compact" : ""}">${chain}</div>`;
+})();
+
+/* ---------- overview: in simple words (each release against the one just before it) ---------- */
+(function () {
+  const rel = s => s.label.replace(/^\d+\.\s*/, "").split("/").pop().replace(/^Release_/, "").replace(/_/g, ".");
+  const word = v => v == null || Math.round(Math.abs(v)) === 0 ? "no change" : `${Math.abs(v).toFixed(0)}% ${v < 0 ? "faster" : "slower"}`;
+  const tone = v => v == null || Math.abs(v) < 2 ? "" : v < 0 ? "good" : "bad";
+  const L = OK.filter(s => s.simple);
+  if (!L.length) { $("#simpleCard").remove(); return; }
+  const chip = {good: "good", bad: "bad", mixed: "warn", same: "", base: ""};
+  const n = L.length, best = L.reduce((x, y) => (x.rank || 99) <= (y.rank || 99) ? x : y);
+  const slower = L.filter(s => s.simple.cls === "bad").map(rel), mixed = L.filter(s => s.simple.cls === "mixed").map(rel), failed = S.filter(s => !s.ok).map(rel);
+  let line = `Best release: <b>${esc(rel(best))}</b>.`;
+  if (slower.length) line += ` Got slower: <b>${esc(slower.join(", "))}</b>.`;
+  if (mixed.length) line += ` Mixed: <b>${esc(mixed.join(", "))}</b>.`;
+  if (failed.length) line += ` Did not finish: <b>${esc(failed.join(", "))}</b>.`;
+  const cards = L.map(s => {
+    const m = s.simple, prev = S.find(x => x.i === m.prev);
+    const ord = r => r + (r % 10 === 1 && r !== 11 ? "st" : r % 10 === 2 && r !== 12 ? "nd" : r % 10 === 3 && r !== 13 ? "rd" : "th");
+    const place = `${ord(s.rank)} of ${n}${s.rank === 1 ? " (best)" : s.rank === n && n > 1 ? " (worst)" : ""}`;
+    const body = !prev ? `<div>Oldest release – nothing before it to compare with.</div>`
+      : `<div>Compared to ${esc(rel(prev))}: overall <b class="${tone(m.overall)}">${word(m.overall)}</b>${m.cls === "mixed" ? " (some steps faster, some slower)" : ""}</div>
+         <div class="st">${Object.entries(m.steps).map(([k, v]) => `${esc(k)} <span class="${tone(v)}">${word(v)}</span>`).join(", ")}</div>`;
+    return `<div class="swc ${m.cls}"><span class="pl">Place: <b>${place}</b></span><span class="rel"${tipAttr(s.label + "\n" + s.server)}>${esc(rel(s))}</span>
+      <span class="chip ${chip[m.cls]}" style="margin-left:6px">${esc(m.label)}</span>${body}</div>`;
+  }).join("");
+  $("#simpleCard").innerHTML = `<div class="ctitle"><span class="bi" style="color:#facc15">${ic("bulb")}</span>In simple words</div>
+    <div class="small">Each release is compared with the release just before it. Overall = change in the slowest 5% of requests (p95), all steps added together. Place = rank by score.</div>
+    <div class="sw-line">${line}</div><div class="sw">${cards}</div>`;
 })();
 
 /* ---------- overview: summary tiles + score per server ---------- */

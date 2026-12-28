@@ -12,6 +12,11 @@ h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:24px 0 8px;border-bott
 table{border-collapse:collapse;margin:4px 0 8px}th,td{border:1px solid #bbb;padding:4px 8px;text-align:left;vertical-align:top}
 th{background:#f0f0f0}table.kv th{width:170px}table.small{font-size:12px}
 .good{color:#1a7f37;font-weight:bold}.bad{color:#c62828;font-weight:bold}
+.card{border:1px solid #ccc;border-left:6px solid #607d8b;padding:8px 12px;margin:8px 0;max-width:860px;line-height:1.6;break-inside:avoid}
+.card.good{border-left-color:#1a7f37}.card.bad{border-left-color:#c62828}.card.mixed{border-left-color:#d4a106}.card.same{border-left-color:#777}
+.card .rel{font-weight:bold;font-size:15px;margin-right:10px}.card .place{float:right}.card .steps{color:#555;font-size:13px}
+.badge{padding:1px 8px;border-radius:10px;font-size:12px;font-weight:bold;color:#fff;background:#607d8b}
+.badge.good{background:#1a7f37}.badge.bad{background:#c62828}.badge.mixed{background:#b38600}.badge.same{background:#777}
 @media print{body{margin:0}}"""
 
 e = lambda x: html.escape("" if x is None else str(x))
@@ -92,6 +97,45 @@ def write_report(r, out, server=""):
 
 
 # ---------------- several servers ----------------
+
+def simple_words(S, names):
+    """Plain-language block: each release against the one just before it, and its place out of all servers."""
+    ok = [s for s in S if s.get("ok") and s.get("simple")]
+    if not ok:
+        return ""
+
+    def word(v):
+        return "no change" if v is None or round(abs(v)) == 0 else f"{abs(v):.0f}% {'faster' if v < 0 else 'slower'}"
+
+    def tone(v):
+        return "" if v is None or abs(v) < 2 else ("good" if v < 0 else "bad")
+
+    n, cards = len(ok), []   # place among the servers that finished
+    for s in ok:
+        k, sm = s["i"], s["simple"]
+        r = s.get("rank") or 0
+        place = f"{r}{'st' if r % 10 == 1 and r != 11 else 'nd' if r % 10 == 2 and r != 12 else 'rd' if r % 10 == 3 and r != 13 else 'th'} of {n}" + (" (best)" if s.get("rank") == 1 else " (worst)" if s.get("rank") == n and n > 1 else "")
+        if sm.get("prev") is None:
+            body = "<div>Oldest release - nothing before it to compare with.</div>"
+        else:
+            note = " (some steps faster, some slower)" if sm["cls"] == "mixed" else ""
+            body = (f"<div>Compared to {e(names[sm['prev']])}: overall <span class='{tone(sm['overall'])}'>{word(sm['overall'])}</span>{note}</div>"
+                    "<div class='steps'>" + ", ".join(f"{e(st)} <span class='{tone(v)}'>{word(v)}</span>" for st, v in sm["steps"].items()) + "</div>")
+        cards.append(f"<div class='card {sm['cls']}'><span class='rel'>{e(names[k])}</span><span class='badge {sm['cls']}'>{e(sm['label'])}</span>"
+                     f"<span class='place'>Place: <b>{place}</b></span>{body}</div>")
+    best = min(ok, key=lambda s: s.get("rank") or 99)
+    slower = [e(names[s["i"]]) for s in ok if s["simple"]["cls"] == "bad"]
+    mixed = [e(names[s["i"]]) for s in ok if s["simple"]["cls"] == "mixed"]
+    line = f"Best release: <b>{e(names[best['i']])}</b>."
+    if slower: line += f" Got slower: <b>{', '.join(slower)}</b>."
+    if mixed: line += f" Mixed: <b>{', '.join(mixed)}</b>."
+    failed = [e(names[s["i"]]) for s in S if not s.get("ok")]
+    if failed: line += f" Did not finish: <b>{', '.join(failed)}</b>."
+    return ("<h2>In simple words</h2><p class='note'>Each release is compared with the release just before it. Overall = change in the "
+            "slowest 5% of requests (p95), all steps added together. Place = rank by score.</p>"
+            f"<p>{line}</p>" + "".join(cards))
+
+
 def write_compare(D, out):
     S, steps, m, thr = D.get("servers", []), D.get("steps", []), D.get("meta", {}), D.get("threshold", 20)
     short = [re.sub(r"^\d+\.\s*", "", s["label"]).split("/")[-1].replace("Release_", "").replace("_", ".") for s in S]
@@ -110,6 +154,7 @@ def write_compare(D, out):
          f"<p class='meta'>Generated {e(D.get('generated'))} &nbsp;|&nbsp; Mode {e(m.get('mode'))} &nbsp;|&nbsp; {e(m.get('users'))} users"
          f" &nbsp;|&nbsp; ramp {e(m.get('rampSec'))} s, hold {e(m.get('holdSec'))} s &nbsp;|&nbsp; regression threshold {thr:.0f}% on p95"
          f"{' &nbsp;|&nbsp; baseline ' + e(names[D['baseline']]) + ' (oldest)' if base else ''}</p>",
+         simple_words(S, names),
          "<h2>1. Summary</h2>",
          "<table class='kv'>"
          f"<tr><th>Best server</th><td>{e(names[D['best']]) + ' (score ' + e(S[D['best']].get('score')) + ')' if D.get('best') is not None else '-'}</td></tr>"
